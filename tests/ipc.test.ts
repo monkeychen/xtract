@@ -345,7 +345,7 @@ describe('Preload & IPC Communication Bridge', () => {
       else process.env.XTRACT_STORAGE_ROOT = origRoot;
       if (origAuto === undefined) delete process.env.AUTO_DOWNLOAD_VIDEOS;
       else process.env.AUTO_DOWNLOAD_VIDEOS = origAuto;
-      fs.rmSync(tmpRoot, { recursive: true, force: true });
+      fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     }
   });
 
@@ -413,7 +413,7 @@ describe('Preload & IPC Communication Bridge', () => {
       _resetRegisteredForTest();
       if (origRoot === undefined) delete process.env.XTRACT_STORAGE_ROOT;
       else process.env.XTRACT_STORAGE_ROOT = origRoot;
-      fs.rmSync(tmpRoot, { recursive: true, force: true });
+      fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     }
   });
 });

@@ -35,6 +35,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Lint
+        run: pnpm lint
+
       # 跨平台测试网：Windows 上暴露平台敏感断言，红了必须修，不得跳过
       - name: Run tests
         run: pnpm test
@@ -45,17 +48,19 @@ jobs:
       - name: Build renderer & electron bundles
         run: pnpm build
 
-      # macOS：verify 已含 lint/test/tsc/build + pack:dir + smoke，这里再出 DMG 产物
-      - name: Package (macOS)
+      # macOS：直接打包 arm64 DMG（同时产出 mac-arm64/Xtract.app），随后对真实产物做 smoke
+      - name: Package & Smoke (macOS)
         if: runner.os == 'macOS'
         run: |
-          pnpm verify
+          pnpm pack:clean
           pnpm exec electron-builder --mac --arm64 --publish never
+          pnpm smoke
 
       # Windows：出 NSIS 安装包（同时产出 win-unpacked 目录），随后对真实 exe 做 smoke
-      - name: Package (Windows)
+      - name: Package & Smoke (Windows)
         if: runner.os == 'Windows'
         run: |
+          pnpm pack:clean
           pnpm exec electron-builder --win --x64 --publish never
           pnpm smoke
 

@@ -188,7 +188,7 @@ describe('End-to-End (E2E) CLI & Pipeline Integration', () => {
       expect(parsed[0].tweet_id).toBe('cli_bm_1');
       expect(parsed[0].is_bookmarked).toBe(true);
     } finally {
-      fs.rmSync(tmpRoot, { recursive: true, force: true });
+      fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     }
   }, 15000);
 });
