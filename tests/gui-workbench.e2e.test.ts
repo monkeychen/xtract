@@ -1412,6 +1412,18 @@ describe('GUI Workbench E2E Automated Tests (Real IPC & Zero-Mock Contract)', ()
     await page.waitForTimeout(200);
 
     // 2. Bookmark item 0 via Detail Pane button (#btn-toggle-bookmark)
+    // Also verify detail type badge uses concise Chinese only and stays single-line (no wrap)
+    const typeBadge = page.locator('#tweet-detail-type-badge');
+    if (await typeBadge.isVisible()) {
+      const badgeText = (await typeBadge.textContent()) || '';
+      expect(badgeText).not.toContain('(');
+      expect(badgeText).not.toContain('Article');
+      expect(badgeText).not.toContain('Note Tweet');
+      const badgeBox = await typeBadge.boundingBox();
+      expect(badgeBox).not.toBeNull();
+      expect(badgeBox!.height).toBeLessThanOrEqual(26);
+    }
+
     const detailStarBtn = page.locator('#btn-toggle-bookmark');
     await expect(detailStarBtn.isVisible()).resolves.toBe(true);
     expect(await detailStarBtn.textContent()).toContain('收藏');

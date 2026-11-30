@@ -30,6 +30,11 @@ status: reviewing
   - 新增 `tweets:set-bookmark` IPC 通道与 `window.xtractAPI.setTweetsBookmark(tweetIds, bookmarked)`；
   - CLI 新增 `--bookmarked` 参数，`xtract --list --bookmarked [--json]` 仅输出已收藏推文并按最近收藏时间倒序排列。
 
+### Changed
+- **详情页顶栏类型徽章与单行防折行优化**：
+  - 详情页顶部类型标签精简为纯中文（`📰 专栏文章`、`📝 长推文`），去掉英文括号后缀并与左侧列表保持一致；
+  - 顶栏作者信息区与类型标签强制单行省略/防折行，避免右侧操作栏按钮增多时挤压折行。
+
 ---
 
 ## 3. 交付物清单与获取方式

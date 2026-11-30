@@ -121,22 +121,34 @@ export const TweetDetailPane: React.FC<TweetDetailPaneProps> = ({
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
+                gap: '12px',
                 paddingBottom: '16px',
                 borderBottom: '1px solid var(--line-strong)',
                 marginBottom: '16px',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div className="stamp-avatar" style={{ width: '44px', height: '44px', fontSize: '18px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
+                <div className="stamp-avatar" style={{ width: '44px', height: '44px', fontSize: '18px', flexShrink: 0 }}>
                   {(selectedTweet.author_name || selectedTweet.author_username || 'X')[0].toUpperCase()}
                 </div>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <h3 id="tweet-detail-name" className="serif-title" style={{ fontSize: '17px' }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                    <h3
+                      id="tweet-detail-name"
+                      className="serif-title"
+                      title={selectedTweet.author_name || selectedTweet.author_username}
+                      style={{
+                        fontSize: '17px',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
                       {selectedTweet.author_name || selectedTweet.author_username}
                     </h3>
                     {classification?.isArticle ? (
                       <span
+                        id="tweet-detail-type-badge"
                         style={{
                           fontSize: '11px',
                           color: 'var(--accent, #10b981)',
@@ -144,12 +156,15 @@ export const TweetDetailPane: React.FC<TweetDetailPaneProps> = ({
                           padding: '1px 6px',
                           borderRadius: '4px',
                           fontWeight: 600,
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
                         }}
                       >
-                        📰 专栏文章 (X Article)
+                        📰 专栏文章
                       </span>
                     ) : classification?.isLong ? (
                       <span
+                        id="tweet-detail-type-badge"
                         style={{
                           fontSize: '11px',
                           color: '#0284c7',
@@ -157,29 +172,50 @@ export const TweetDetailPane: React.FC<TweetDetailPaneProps> = ({
                           padding: '1px 6px',
                           borderRadius: '4px',
                           fontWeight: 600,
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
                         }}
                       >
-                        📝 长推文 (Note Tweet)
+                        📝 长推文
                       </span>
                     ) : null}
                     {isDetailLoading && (
-                      <span style={{ fontSize: '11px', color: 'var(--cinnabar)', background: 'var(--cinnabar-wash)', padding: '1px 6px', borderRadius: '4px' }}>
-                        ⚡ 正在自动同步全文与高清媒体...
+                      <span
+                        style={{
+                          fontSize: '11px',
+                          color: 'var(--cinnabar)',
+                          background: 'var(--cinnabar-wash)',
+                          padding: '1px 6px',
+                          borderRadius: '4px',
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
+                        }}
+                      >
+                        ⚡ 同步中...
                       </span>
                     )}
                   </div>
-                  <div id="tweet-detail-handle" style={{ fontSize: '12.5px', color: 'var(--ink-faint)' }}>
+                  <div
+                    id="tweet-detail-handle"
+                    style={{
+                      fontSize: '12.5px',
+                      color: 'var(--ink-faint)',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
                     @{selectedTweet.author_username} · {formatTweetDate(selectedTweet.created_at)}
                   </div>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', gap: '8px' }}>
+              <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
                 <button
                   id="btn-toggle-bookmark"
                   type="button"
                   className={`secondary-button ${selectedTweet.is_bookmarked ? 'btn-star-active' : ''}`}
-                  style={{ fontSize: '12px' }}
+                  style={{ fontSize: '12px', whiteSpace: 'nowrap' }}
                   aria-pressed={Boolean(selectedTweet.is_bookmarked)}
                   onClick={() => onToggleBookmark(selectedTweet)}
                   title={selectedTweet.is_bookmarked ? '取消收藏这篇文章' : '收藏这篇文章以便随时回顾'}
@@ -188,16 +224,16 @@ export const TweetDetailPane: React.FC<TweetDetailPaneProps> = ({
                 </button>
                 <button
                   className="secondary-button"
-                  style={{ fontSize: '12px' }}
+                  style={{ fontSize: '12px', whiteSpace: 'nowrap' }}
                   onClick={onForceRefresh}
                   disabled={isDetailLoading}
-                  title="从 X 线上强制拉取该推文的完整 Note Tweet / 长文与媒体"
+                  title="从 X 线上强制拉取该推文的完整长文与媒体"
                 >
                   <span>{isDetailLoading ? '⏳ 同步中...' : '🔄 同步全文'}</span>
                 </button>
                 <button
                   className="secondary-button"
-                  style={{ fontSize: '12px' }}
+                  style={{ fontSize: '12px', whiteSpace: 'nowrap' }}
                   onClick={onRevealInFinder}
                   title="在系统访达/资源管理器中高亮定位该推文的 Markdown 归档包 (index.md & 配图)"
                 >
@@ -205,7 +241,7 @@ export const TweetDetailPane: React.FC<TweetDetailPaneProps> = ({
                 </button>
                 <button
                   className="secondary-button"
-                  style={{ fontSize: '12px' }}
+                  style={{ fontSize: '12px', whiteSpace: 'nowrap' }}
                   onClick={onOpenInX}
                   title="在系统默认浏览器中打开 X 原帖"
                 >
@@ -213,7 +249,7 @@ export const TweetDetailPane: React.FC<TweetDetailPaneProps> = ({
                 </button>
                 <button
                   className="secondary-button"
-                  style={{ fontSize: '12px', color: 'var(--cinnabar)' }}
+                  style={{ fontSize: '12px', color: 'var(--cinnabar)', whiteSpace: 'nowrap' }}
                   onClick={() => onRequestDelete()}
                 >
                   <span>删除</span>
