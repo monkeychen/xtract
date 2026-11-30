@@ -3,6 +3,7 @@ import { IPC_CHANNELS } from './channels.js';
 import type {
   BatchExportRequest,
   BatchExportSummary,
+  BookmarkUpdateResult,
   Tweet,
   TweetContentType,
   LocalVideoStatus,
@@ -134,6 +135,7 @@ export interface XtractAPI {
     options?: { outputPath?: string; minLikes?: number; minRetweets?: number }
   ) => Promise<{ outputPath: string; count: number }>;
   batchExportTweets: (request: BatchExportRequest) => Promise<BatchExportSummary>;
+  setTweetsBookmark: (tweetIds: string[], bookmarked: boolean) => Promise<BookmarkUpdateResult>;
 
   // Lists Management
   getUserLists: () => Promise<XListInfo[]>;
@@ -202,6 +204,8 @@ export const xtractApiImplementation: XtractAPI = {
     ipcRenderer.invoke(IPC_CHANNELS.TWEETS_EXPORT, { limit, ...options }),
   batchExportTweets: (request) =>
     ipcRenderer.invoke(IPC_CHANNELS.TWEETS_BATCH_EXPORT, request),
+  setTweetsBookmark: (tweetIds, bookmarked) =>
+    ipcRenderer.invoke(IPC_CHANNELS.TWEETS_SET_BOOKMARK, { tweetIds, bookmarked }),
 
   getUserLists: () => ipcRenderer.invoke(IPC_CHANNELS.LISTS_GET_USER_LISTS),
   saveUserList: (list) => ipcRenderer.invoke(IPC_CHANNELS.LISTS_SAVE_USER_LIST, list),

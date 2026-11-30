@@ -59,6 +59,7 @@ Options:
   --user <username>                     指定博主用户名进行针对性抓取或本地检索
   --x-list <listId>                     指定 X 列表 ID 或 URL，抓取该列表的最新推文
   --list [limit]                        查看已抓取推文列表 (默认 20 条)
+  --bookmarked                          仅列出已收藏的推文（搭配 --list 使用）
   --view <tweetId>                      查看指定 ID 或 URL 的推文全文详情，并默认导出为独立 Markdown 文档
   --no-export-md                        查看单篇推文时关闭自动导出 Markdown
   --download-videos                     导出单推 / 批量归档时一并流式下载 MP4 视频至本地 videos/ 目录

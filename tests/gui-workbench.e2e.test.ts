@@ -49,6 +49,7 @@ describe('GUI Workbench E2E Automated Tests (Real IPC & Zero-Mock Contract)', ()
         savedUserLists: [] as any[],
         shortcutCalls: [] as any[],
         batchExportCalls: [] as any[],
+        setBookmarkCalls: [] as any[],
       };
 
       const mockDbTweets = [
@@ -201,6 +202,9 @@ describe('GUI Workbench E2E Automated Tests (Real IPC & Zero-Mock Contract)', ()
         listTweets: async (opts: any) => {
           (window as any).__recordedCalls.listCalls.push(opts);
           let result = [...mockDbTweets];
+          if (opts?.bookmarkedOnly) {
+            result = result.filter((t: any) => Boolean(t.is_bookmarked));
+          }
           if (opts?.user) {
             const u = opts.user.toLowerCase();
             result = result.filter(
@@ -211,7 +215,9 @@ describe('GUI Workbench E2E Automated Tests (Real IPC & Zero-Mock Contract)', ()
           }
           if (opts?.query) {
             result = result.filter((t) =>
-              t.text.toLowerCase().includes(opts.query.toLowerCase())
+              t.text.toLowerCase().includes(opts.query.toLowerCase()) ||
+              t.author_name.toLowerCase().includes(opts.query.toLowerCase()) ||
+              t.author_username.toLowerCase().includes(opts.query.toLowerCase())
             );
           }
           if (opts?.minLikes) {
@@ -226,7 +232,12 @@ describe('GUI Workbench E2E Automated Tests (Real IPC & Zero-Mock Contract)', ()
               return !isArt && !isNote;
             });
           }
-          if (opts?.sortBy === 'likes') {
+          if (opts?.sortBy === 'bookmarked_at') {
+            result.sort(
+              (a: any, b: any) =>
+                new Date(b.bookmarked_at || 0).getTime() - new Date(a.bookmarked_at || 0).getTime()
+            );
+          } else if (opts?.sortBy === 'likes') {
             result.sort((a, b) => (b.like_count || 0) - (a.like_count || 0));
           } else if (opts?.sortBy === 'views') {
             result.sort((a, b) => (b.view_count || 0) - (a.view_count || 0));
@@ -245,6 +256,9 @@ describe('GUI Workbench E2E Automated Tests (Real IPC & Zero-Mock Contract)', ()
           (window as any).__recordedCalls.countCalls = (window as any).__recordedCalls.countCalls || [];
           (window as any).__recordedCalls.countCalls.push(opts);
           let result = [...mockDbTweets];
+          if (opts?.bookmarkedOnly) {
+            result = result.filter((t: any) => Boolean(t.is_bookmarked));
+          }
           if (opts?.user) {
             const u = opts.user.toLowerCase();
             result = result.filter(
@@ -347,8 +361,22 @@ describe('GUI Workbench E2E Automated Tests (Real IPC & Zero-Mock Contract)', ()
             downloadedVideosCount: 0,
           };
         },
+        setTweetsBookmark: async (tweetIds: string[], bookmarked: boolean) => {
+          (window as any).__recordedCalls.setBookmarkCalls.push({ tweetIds, bookmarked });
+          let updatedCount = 0;
+          const nowIso = bookmarked ? new Date().toISOString() : undefined;
+          for (const t of mockDbTweets as any[]) {
+            if (tweetIds.includes(t.tweet_id)) {
+              t.is_bookmarked = bookmarked;
+              t.bookmarked_at = nowIso;
+              updatedCount++;
+            }
+          }
+          const bookmarkedCount = (mockDbTweets as any[]).filter((t) => Boolean(t.is_bookmarked)).length;
+          return { updatedCount, bookmarkedCount };
+        },
         getConfig: async () => ({
-          appVersion: '0.1.5',
+          appVersion: '0.1.6',
           httpProxy: 'http://127.0.0.1:8118',
           llmProvider: 'qwen-token-plan',
           llmAuthMode: 'account',
@@ -383,7 +411,7 @@ describe('GUI Workbench E2E Automated Tests (Real IPC & Zero-Mock Contract)', ()
           return {
             success: true,
             config: {
-              appVersion: '0.1.5',
+              appVersion: '0.1.6',
               httpProxy: updates?.HTTP_PROXY || 'http://127.0.0.1:8118',
               llmProvider: 'qwen-token-plan',
               llmAuthMode: 'account',
@@ -751,8 +779,8 @@ describe('GUI Workbench E2E Automated Tests (Real IPC & Zero-Mock Contract)', ()
     await page.waitForTimeout(300);
 
     expect(await page.locator('h2.serif-title', { hasText: '设置' }).isVisible()).toBe(true);
-    expect(await page.locator('#settings-app-version', { hasText: 'v0.1.5' }).isVisible()).toBe(true);
-    expect(await page.locator('#settings-footer-version', { hasText: 'Xtract v0.1.5' }).isVisible()).toBe(true);
+    expect(await page.locator('#settings-app-version', { hasText: 'v0.1.6' }).isVisible()).toBe(true);
+    expect(await page.locator('#settings-footer-version', { hasText: 'Xtract v0.1.6' }).isVisible()).toBe(true);
 
     const reasoningLabel = page.locator('div', { hasText: '深度思考' }).first();
     expect(await reasoningLabel.isVisible()).toBe(true);
@@ -1360,5 +1388,96 @@ describe('GUI Workbench E2E Automated Tests (Real IPC & Zero-Mock Contract)', ()
     expect(revealed[revealed.length - 1]).toBe('/tmp/custom_xtract/xtract_export_2026-11-25');
     await expect(dialog.isVisible()).resolves.toBe(false);
     await expect(page.locator('#selbar').isVisible()).resolves.toBe(false);
+  });
+
+  it('Flow 26: Article Bookmarks entry (right of Settings), toggling, dedicated view & batch actions (v0.1.6)', async () => {
+    // 1. Masthead "★ 收藏" sits strictly to the right of "⚙️ 设置"
+    const settingsBtn = page.locator('#btn-masthead-settings');
+    const bookmarksBtn = page.locator('#btn-masthead-bookmarks');
+    await expect(settingsBtn.isVisible()).resolves.toBe(true);
+    await expect(bookmarksBtn.isVisible()).resolves.toBe(true);
+    const settingsBox = await settingsBtn.boundingBox();
+    const bookmarksBox = await bookmarksBtn.boundingBox();
+    expect(settingsBox).not.toBeNull();
+    expect(bookmarksBox).not.toBeNull();
+    expect(bookmarksBox!.x).toBeGreaterThan(settingsBox!.x);
+
+    // Ensure we are on following tab with regular sort 'created_at' and explicitly focus item 0
+    await page.locator('#chip-source-following').click();
+    await page.waitForTimeout(250);
+    await page.locator('#feed-sort-select').selectOption('created_at');
+    await page.waitForTimeout(200);
+    const feedItems = page.locator('#feed-list-container .feed-item');
+    await feedItems.nth(0).click();
+    await page.waitForTimeout(200);
+
+    // 2. Bookmark item 0 via Detail Pane button (#btn-toggle-bookmark)
+    const detailStarBtn = page.locator('#btn-toggle-bookmark');
+    await expect(detailStarBtn.isVisible()).resolves.toBe(true);
+    expect(await detailStarBtn.textContent()).toContain('收藏');
+    await detailStarBtn.click();
+    await page.waitForTimeout(250);
+
+    expect(await detailStarBtn.textContent()).toContain('已收藏');
+    expect(await detailStarBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(await page.locator('#masthead-bookmark-count').textContent()).toBe('1');
+
+    // 3. Bookmark item 1 via inline list star button (.tweet-bookmark-btn)
+    const secondItem = feedItems.nth(1);
+    await secondItem.hover();
+    await secondItem.locator('.tweet-bookmark-btn').click();
+    await page.waitForTimeout(250);
+    expect(await page.locator('#masthead-bookmark-count').textContent()).toBe('2');
+
+    // 4. Enter dedicated Bookmarks view via Masthead button
+    await bookmarksBtn.click();
+    await page.waitForTimeout(350);
+
+    expect(await bookmarksBtn.getAttribute('aria-pressed')).toBe('true');
+    // None of the 5 crawl source chips is active
+    expect(await page.locator('#studio-source-chips .fmt-chip.active').count()).toBe(0);
+    // Context zone shows ONLY local search box, NO crawl button
+    await expect(page.locator('#bookmark-filter-input').isVisible()).resolves.toBe(true);
+    expect(await page.locator('#studio-context-zone .split-btn-main').count()).toBe(0);
+    // Sidebar badge & default sort switch to "收藏" + "bookmarked_at"
+    expect(await page.locator('#feed-source-badge').textContent()).toContain('收藏');
+    expect(await page.locator('#feed-sort-select').inputValue()).toBe('bookmarked_at');
+    // Only the 2 bookmarked tweets are shown
+    expect(await page.locator('#feed-list-container .feed-item').count()).toBe(2);
+
+    // 5. Delete Dialog explicitly warns when deleting a bookmarked article
+    await page.locator('.studio-main button', { hasText: '删除' }).click();
+    await page.waitForTimeout(150);
+    await expect(page.locator('#delete-bookmarked-warning').isVisible()).resolves.toBe(true);
+    await page.locator('#delete-dialog button', { hasText: '取消' }).click();
+    await page.waitForTimeout(150);
+
+    // 6. Batch unbookmark first item from Bookmarks view via floating bar
+    await page.locator('#feed-list-container .tweet-check').first().click();
+    await page.waitForTimeout(150);
+    const batchUnbmBtn = page.locator('#btn-batch-unbookmark');
+    await expect(batchUnbmBtn.isVisible()).resolves.toBe(true);
+    await batchUnbmBtn.click();
+    await page.waitForTimeout(250);
+
+    expect(await page.locator('#masthead-bookmark-count').textContent()).toBe('1');
+    expect(await page.locator('#feed-list-container .feed-item').count()).toBe(1);
+
+    // 7. Exit Bookmarks view by clicking Masthead button again -> restores regular source & sort
+    await bookmarksBtn.click();
+    await page.waitForTimeout(300);
+    expect(await bookmarksBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(await page.locator('#chip-source-following.active').isVisible()).toBe(true);
+    expect(await page.locator('#feed-sort-select').inputValue()).toBe('created_at');
+
+    // 8. Batch bookmark in normal view via #btn-batch-bookmark
+    await page.locator('#feed-list-container .tweet-check').nth(0).click();
+    await page.locator('#feed-list-container .tweet-check').nth(1).click();
+    await page.waitForTimeout(150);
+    const batchBmBtn = page.locator('#btn-batch-bookmark');
+    await expect(batchBmBtn.isVisible()).resolves.toBe(true);
+    await batchBmBtn.click();
+    await page.waitForTimeout(250);
+    expect(await page.locator('#masthead-bookmark-count').textContent()).toBe('2');
   });
 });

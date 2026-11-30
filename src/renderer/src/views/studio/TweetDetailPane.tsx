@@ -12,6 +12,7 @@ export interface TweetDetailPaneProps {
   onOpenInX: () => void;
   onRevealInFinder: () => void;
   onForceRefresh: () => void;
+  onToggleBookmark: (tweet: Tweet) => void;
   onRequestDelete: () => void;
   onPreviewImage: (url: string) => void;
   onToast: (msg: string) => void;
@@ -29,6 +30,7 @@ export const TweetDetailPane: React.FC<TweetDetailPaneProps> = ({
   onOpenInX,
   onRevealInFinder,
   onForceRefresh,
+  onToggleBookmark,
   onRequestDelete,
   onPreviewImage,
   onToast,
@@ -173,6 +175,17 @@ export const TweetDetailPane: React.FC<TweetDetailPaneProps> = ({
               </div>
 
               <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  id="btn-toggle-bookmark"
+                  type="button"
+                  className={`secondary-button ${selectedTweet.is_bookmarked ? 'btn-star-active' : ''}`}
+                  style={{ fontSize: '12px' }}
+                  aria-pressed={Boolean(selectedTweet.is_bookmarked)}
+                  onClick={() => onToggleBookmark(selectedTweet)}
+                  title={selectedTweet.is_bookmarked ? '取消收藏这篇文章' : '收藏这篇文章以便随时回顾'}
+                >
+                  <span>{selectedTweet.is_bookmarked ? '★ 已收藏' : '☆ 收藏'}</span>
+                </button>
                 <button
                   className="secondary-button"
                   style={{ fontSize: '12px' }}

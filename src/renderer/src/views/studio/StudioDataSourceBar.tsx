@@ -100,6 +100,21 @@ export const StudioDataSourceBar: React.FC<StudioDataSourceBarProps> = ({
 
       {/* 中间：自适应动态操作区 (按数据源切换) */}
       <div id="studio-context-zone" style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: 0 }}>
+        {/* 容器 0: 收藏视图操作区（仅本地关键词筛选，无抓取按钮） */}
+        {dataSource === 'bookmarks' && (
+          <div id="zone-bookmarks" style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: 0 }}>
+            <input
+              id="bookmark-filter-input"
+              className="text-input"
+              style={{ flex: 1, minWidth: '160px', fontSize: '13px' }}
+              type="text"
+              placeholder="🔍 在收藏文章中搜索关键词或作者..."
+              value={streamFilter}
+              onChange={(e) => onStreamFilterChange(e.target.value)}
+            />
+          </div>
+        )}
+
         {/* 容器 1: 关注流操作区（与搜索/博主一致：先输入框、再抓取按钮，样式同源） */}
         {dataSource === 'following' && (
           <div id="zone-following" style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: 0 }}>

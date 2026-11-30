@@ -9,7 +9,14 @@ import {
   resolveVideoDestPath,
   type VideoDownloadProgress,
 } from './video-downloader.js';
-import type { Tweet, TrendTopic, DeleteFilter, DeleteResult, TweetQueryOptions } from '../types.js';
+import type {
+  Tweet,
+  TrendTopic,
+  DeleteFilter,
+  DeleteResult,
+  TweetQueryOptions,
+  BookmarkUpdateResult,
+} from '../types.js';
 
 export function isVideoUrl(url: string): boolean {
   const lower = url.toLowerCase();
@@ -134,7 +141,9 @@ export class Storage {
         is_article INTEGER DEFAULT 0,
         source_type TEXT DEFAULT 'legacy',
         list_id TEXT,
-        fetched_at TEXT NOT NULL
+        fetched_at TEXT NOT NULL,
+        is_bookmarked INTEGER DEFAULT 0,
+        bookmarked_at TEXT
       );
       CREATE INDEX IF NOT EXISTS idx_created_at ON tweets(created_at);
       CREATE INDEX IF NOT EXISTS idx_fetched_at ON tweets(fetched_at);
@@ -178,6 +187,16 @@ export class Storage {
       }
       this.db.exec(`CREATE INDEX IF NOT EXISTS idx_is_note_tweet ON tweets(is_note_tweet)`);
       this.db.exec(`CREATE INDEX IF NOT EXISTS idx_is_article ON tweets(is_article)`);
+
+      const hasIsBookmarked = columns.some((c) => c.name === 'is_bookmarked');
+      if (!hasIsBookmarked) {
+        this.db.exec(`ALTER TABLE tweets ADD COLUMN is_bookmarked INTEGER DEFAULT 0`);
+      }
+      const hasBookmarkedAt = columns.some((c) => c.name === 'bookmarked_at');
+      if (!hasBookmarkedAt) {
+        this.db.exec(`ALTER TABLE tweets ADD COLUMN bookmarked_at TEXT`);
+      }
+      this.db.exec(`CREATE INDEX IF NOT EXISTS idx_is_bookmarked ON tweets(is_bookmarked)`);
 
       // 自动清洗并规范化存量非 ISO-8601 格式的推文时间 (如推特原生 "Wed Aug 26 ...")
       // 确保 SQLite 中字符串排序 ORDER BY created_at DESC 与物理真实时间完全一致
@@ -525,6 +544,51 @@ export class Storage {
     return row ? row.count : 0;
   }
 
+  public getBookmarkedCount(): number {
+    const row = this.db
+      .prepare('SELECT COUNT(*) as count FROM tweets WHERE is_bookmarked = 1')
+      .get() as { count: number };
+    return row ? row.count : 0;
+  }
+
+  public setTweetBookmarked(tweetId: string, bookmarked: boolean): boolean {
+    const cleanId = extractTweetId(tweetId) || tweetId.trim();
+    if (!cleanId) return false;
+    const info = this.db
+      .prepare('UPDATE tweets SET is_bookmarked = ?, bookmarked_at = ? WHERE tweet_id = ?')
+      .run(bookmarked ? 1 : 0, bookmarked ? new Date().toISOString() : null, cleanId);
+    return info.changes > 0;
+  }
+
+  public setTweetsBookmarked(tweetIds: string[], bookmarked: boolean): BookmarkUpdateResult {
+    const uniqueIds = Array.from(
+      new Set(
+        (tweetIds || [])
+          .map((id) => extractTweetId(id) || id.trim())
+          .filter(Boolean)
+      )
+    );
+    if (uniqueIds.length === 0) {
+      return { updatedCount: 0, bookmarkedCount: this.getBookmarkedCount() };
+    }
+    const nowIso = bookmarked ? new Date().toISOString() : null;
+    const stmt = this.db.prepare(
+      'UPDATE tweets SET is_bookmarked = ?, bookmarked_at = ? WHERE tweet_id = ?'
+    );
+    let updatedCount = 0;
+    const tx = this.db.transaction(() => {
+      for (const id of uniqueIds) {
+        const res = stmt.run(bookmarked ? 1 : 0, nowIso, id);
+        updatedCount += res.changes;
+      }
+    });
+    tx();
+    return {
+      updatedCount,
+      bookmarkedCount: this.getBookmarkedCount(),
+    };
+  }
+
   private buildWhereClauses(options: TweetQueryOptions): {
     whereClauses: string[];
     params: (string | number)[];
@@ -534,6 +598,11 @@ export class Storage {
 
     const whereClauses: string[] = ['like_count >= ?', 'retweet_count >= ?'];
     const params: (string | number)[] = [minLikes, minRetweets];
+
+    // 0. 收藏维度筛选（独立正交布尔维，可叠加类型/关键词/互动阈值筛选）
+    if (options.bookmarkedOnly) {
+      whereClauses.push('is_bookmarked = 1');
+    }
 
     // 1. 博主追踪维度：若显式指定了博主，彻底放开 source_type 限制，聚合该博主在全库的所有推文（关注流、搜索或列表）
     // 支持模糊匹配博主用户名（账号ID）或博主昵称（author_name）
@@ -602,6 +671,8 @@ export class Storage {
 
   public static resolveOrderBySql(sortBy?: TweetQueryOptions['sortBy']): string {
     switch (sortBy) {
+      case 'bookmarked_at':
+        return 'bookmarked_at DESC, created_at DESC, tweet_id DESC';
       case 'fetched_at':
         return 'fetched_at DESC, tweet_id DESC';
       case 'likes':
@@ -1351,6 +1422,12 @@ export class Storage {
       params.push(cleanUser);
     }
 
+    // 条件批量清理（未显式指定 tweetId / tweetIds）默认跳过已收藏文章，防止误删珍藏
+    const isExplicitIdDeletion = Boolean(tweetId || (tweetIds && tweetIds.length > 0));
+    if (!isExplicitIdDeletion) {
+      sql += ' AND (is_bookmarked IS NULL OR is_bookmarked = 0)';
+    }
+
     const rows = this.db.prepare(sql).all(...params) as Record<string, unknown>[];
     let candidates = rows.map((r) => this.mapRowToTweet(r));
 
@@ -1556,6 +1633,8 @@ export class Storage {
       source_type: (row.source_type as any) || 'following',
       list_id: (row.list_id as string) || undefined,
       fetched_at: String(row.fetched_at || ''),
+      is_bookmarked: Boolean(row.is_bookmarked),
+      bookmarked_at: row.bookmarked_at ? String(row.bookmarked_at) : undefined,
     };
   }
 }

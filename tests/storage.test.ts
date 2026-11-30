@@ -1026,6 +1026,116 @@ describe('Storage Module', () => {
       fs.rmSync(tmpExportRoot, { recursive: true, force: true });
     }
   });
+
+  it('UT-1 (v0.1.6): bookmark persistence, recrawl invariance, bookmarkedOnly filter and bookmarked_at sort', () => {
+    storage.saveTweets(
+      [
+        {
+          tweet_id: 'bm_1',
+          author_username: 'a1',
+          text: '# Classic Old Article\nLong body',
+          created_at: '2026-01-01T10:00:00.000Z',
+          is_article: true,
+          like_count: 500,
+        },
+        {
+          tweet_id: 'bm_2',
+          author_username: 'a2',
+          text: '# Recent Article\nLong body',
+          created_at: '2026-11-29T10:00:00.000Z',
+          is_article: true,
+          like_count: 200,
+        },
+        {
+          tweet_id: 'bm_3',
+          author_username: 'a3',
+          text: 'Unbookmarked tweet',
+          created_at: '2026-11-30T10:00:00.000Z',
+          like_count: 100,
+        },
+      ],
+      'following'
+    );
+
+    expect(storage.getBookmarkedCount()).toBe(0);
+    expect(storage.setTweetBookmarked('bm_2', true)).toBe(true);
+    // Deterministic timestamps so bm_1 is bookmarked AFTER bm_2 even though bm_1 was created much earlier
+    (storage as any).db
+      .prepare('UPDATE tweets SET bookmarked_at = ? WHERE tweet_id = ?')
+      .run('2026-11-30T01:00:00.000Z', 'bm_2');
+
+    const batchRes = storage.setTweetsBookmarked(['bm_1', 'nonexistent_id'], true);
+    expect(batchRes.updatedCount).toBe(1);
+    expect(batchRes.bookmarkedCount).toBe(2);
+    (storage as any).db
+      .prepare('UPDATE tweets SET bookmarked_at = ? WHERE tweet_id = ?')
+      .run('2026-11-30T02:00:00.000Z', 'bm_1');
+
+    // Re-crawling bm_1 must NOT wipe is_bookmarked or bookmarked_at
+    storage.saveTweets(
+      [
+        {
+          tweet_id: 'bm_1',
+          author_username: 'a1',
+          text: '# Classic Old Article\nLong body with extra details',
+          created_at: '2026-01-01T10:00:00.000Z',
+          is_article: true,
+          like_count: 550,
+        },
+      ],
+      'following'
+    );
+    const reloaded = storage.getTweetById('bm_1');
+    expect(reloaded?.is_bookmarked).toBe(true);
+    expect(reloaded?.bookmarked_at).toBe('2026-11-30T02:00:00.000Z');
+
+    // Query bookmarkedOnly sorted by bookmarked_at DESC -> bm_1 (most recently bookmarked) first
+    const bmList = storage.queryTweets({ bookmarkedOnly: true, sortBy: 'bookmarked_at' });
+    expect(bmList.map((t) => t.tweet_id)).toEqual(['bm_1', 'bm_2']);
+    expect(storage.countTweets({ bookmarkedOnly: true })).toBe(2);
+
+    // Unbookmark bm_1
+    const unbm = storage.setTweetsBookmarked(['bm_1'], false);
+    expect(unbm.updatedCount).toBe(1);
+    expect(unbm.bookmarkedCount).toBe(1);
+    expect(storage.getTweetById('bm_1')?.is_bookmarked).toBe(false);
+    expect(storage.getTweetById('bm_1')?.bookmarked_at).toBeUndefined();
+  });
+
+  it('UT-2 (v0.1.6): conditional bulk delete protects bookmarked tweets, explicit ID delete still allows deletion', async () => {
+    const oldDate = new Date(Date.now() - 45 * 24 * 3600 * 1000).toISOString();
+    storage.saveTweets(
+      [
+        {
+          tweet_id: 'prot_1',
+          author_username: 'keeper',
+          text: 'Short old bookmarked gem',
+          created_at: oldDate,
+          like_count: 50,
+        },
+        {
+          tweet_id: 'prot_2',
+          author_username: 'keeper',
+          text: 'Short old unbookmarked noise',
+          created_at: oldDate,
+          like_count: 5,
+        },
+      ],
+      'following'
+    );
+    storage.setTweetBookmarked('prot_1', true);
+
+    // Conditional cleanup (olderThan + onlyShortTweets) must skip bookmarked prot_1
+    const condRes = await storage.deleteTweets({ olderThan: '30d', onlyShortTweets: true });
+    expect(condRes.deletedCount).toBe(1);
+    expect(storage.getTweetById('prot_1')).not.toBeNull();
+    expect(storage.getTweetById('prot_2')).toBeNull();
+
+    // Explicit deletion by tweetId still deletes prot_1
+    const expRes = await storage.deleteTweets({ tweetId: 'prot_1' });
+    expect(expRes.deletedCount).toBe(1);
+    expect(storage.getTweetById('prot_1')).toBeNull();
+  });
 });
 
 

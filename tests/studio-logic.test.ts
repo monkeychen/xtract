@@ -405,6 +405,20 @@ describe('buildQueryOptions (数据源→查询参数映射 §2.4)', () => {
     expect(r.sourceType).toBe('recommended');
     expect(r.query).toBeUndefined();
   });
+
+  it('UT-3 (v0.1.6): should map bookmarks source to sourceType "all" + bookmarkedOnly true with streamFilter query', () => {
+    const r = buildQueryOptions('bookmarks', { ...params, streamFilter: ' LLM ' });
+    expect(r).toEqual({
+      sourceType: 'all',
+      bookmarkedOnly: true,
+      query: 'LLM',
+      user: undefined,
+      listId: undefined,
+    });
+    const cleared = buildQueryOptions('bookmarks', { ...params, streamFilter: 'LLM', queryParam: '' });
+    expect(cleared.bookmarkedOnly).toBe(true);
+    expect(cleared.query).toBeUndefined();
+  });
 });
 
 // ============================================================================

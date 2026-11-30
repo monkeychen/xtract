@@ -53,6 +53,8 @@ export interface Tweet {
   source_type?: 'following' | 'recommended' | 'search' | 'trends' | 'user' | 'list' | 'legacy';
   list_id?: string;
   fetched_at?: string;
+  is_bookmarked?: boolean;
+  bookmarked_at?: string;
 }
 
 export interface TrendTopic {
@@ -86,9 +88,14 @@ export interface DeleteFilter {
   dryRun?: boolean;
 }
 
-export type TweetSortBy = 'created_at' | 'fetched_at' | 'likes' | 'views';
+export type TweetSortBy = 'created_at' | 'fetched_at' | 'likes' | 'views' | 'bookmarked_at';
 export type TweetContentTypeFilter = 'all' | TweetContentType;
 export type BatchExportMode = 'merged' | 'separate';
+
+export interface BookmarkUpdateResult {
+  updatedCount: number;
+  bookmarkedCount: number;
+}
 
 export interface BatchExportRequest {
   tweetIds: string[];
@@ -116,6 +123,7 @@ export interface TweetQueryOptions {
   query?: string;
   listId?: string;
   sortBy?: TweetSortBy;
+  bookmarkedOnly?: boolean;
 }
 
 export interface DeleteResult {

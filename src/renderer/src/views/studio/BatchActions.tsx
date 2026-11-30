@@ -3,6 +3,9 @@ import type { BatchExportMode } from '../../types.js';
 
 export interface BatchActionBarProps {
   selectedCount: number;
+  isBookmarksView?: boolean;
+  onBatchBookmark?: () => void;
+  onBatchUnbookmark?: () => void;
   onExport: () => void;
   onRequestDelete: () => void;
   onClearSelection: () => void;
@@ -11,6 +14,9 @@ export interface BatchActionBarProps {
 /** 底部浮动批量操作条 (§7.7)：仅在有勾选时出现。 */
 export const BatchActionBar: React.FC<BatchActionBarProps> = ({
   selectedCount,
+  isBookmarksView = false,
+  onBatchBookmark,
+  onBatchUnbookmark,
   onExport,
   onRequestDelete,
   onClearSelection,
@@ -19,6 +25,25 @@ export const BatchActionBar: React.FC<BatchActionBarProps> = ({
     <span id="selbar-count" style={{ fontSize: '13px', fontWeight: 600, color: 'var(--cinnabar)' }}>
       已选 {selectedCount} 篇
     </span>
+    {isBookmarksView && onBatchUnbookmark ? (
+      <button
+        id="btn-batch-unbookmark"
+        className="secondary-button"
+        style={{ padding: '4px 12px', fontSize: '12px' }}
+        onClick={onBatchUnbookmark}
+      >
+        <span>取消收藏</span>
+      </button>
+    ) : onBatchBookmark ? (
+      <button
+        id="btn-batch-bookmark"
+        className="secondary-button"
+        style={{ padding: '4px 12px', fontSize: '12px' }}
+        onClick={onBatchBookmark}
+      >
+        <span>☆ 收藏所选</span>
+      </button>
+    ) : null}
     <button
       id="btn-batch-export"
       className="secondary-button"
@@ -47,6 +72,7 @@ export const BatchActionBar: React.FC<BatchActionBarProps> = ({
 
 export interface BatchDeleteDialogProps {
   selectedCount: number;
+  bookmarkedSelectedCount?: number;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -54,6 +80,7 @@ export interface BatchDeleteDialogProps {
 /** 批量删除二次确认：数据库记录与磁盘归档目录的物理销毁均不可恢复。 */
 export const BatchDeleteDialog: React.FC<BatchDeleteDialogProps> = ({
   selectedCount,
+  bookmarkedSelectedCount = 0,
   onCancel,
   onConfirm,
 }) => (
@@ -66,9 +93,25 @@ export const BatchDeleteDialog: React.FC<BatchDeleteDialogProps> = ({
       <h3 className="serif-title" style={{ fontSize: '17px', color: 'var(--cinnabar)', marginBottom: '10px' }}>
         确认批量删除推文？
       </h3>
-      <p style={{ fontSize: '13px', color: 'var(--ink-soft)', lineHeight: '1.6', marginBottom: '20px' }}>
+      <p style={{ fontSize: '13px', color: 'var(--ink-soft)', lineHeight: '1.6', marginBottom: bookmarkedSelectedCount > 0 ? '10px' : '20px' }}>
         将从本地 SQLite 数据库与磁盘归档目录中彻底物理删除选中的 <strong>{selectedCount}</strong> 篇推文及其配图文件，此操作不可恢复。
       </p>
+      {bookmarkedSelectedCount > 0 && (
+        <p
+          id="batch-delete-bookmarked-warning"
+          style={{
+            fontSize: '12.5px',
+            color: 'var(--amber)',
+            background: 'var(--amber-wash)',
+            padding: '8px 10px',
+            borderRadius: '6px',
+            lineHeight: '1.5',
+            marginBottom: '20px',
+          }}
+        >
+          ★ 其中包含 <strong>{bookmarkedSelectedCount}</strong> 篇已收藏文章，确认删除后将同时从「收藏」中永久移除。
+        </p>
+      )}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
         <button className="secondary-button" onClick={onCancel}>
           取消
@@ -82,12 +125,13 @@ export const BatchDeleteDialog: React.FC<BatchDeleteDialogProps> = ({
 );
 
 export interface DeleteDialogProps {
+  isBookmarked?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
 /** 单篇推文删除二次确认。 */
-export const DeleteDialog: React.FC<DeleteDialogProps> = ({ onCancel, onConfirm }) => (
+export const DeleteDialog: React.FC<DeleteDialogProps> = ({ isBookmarked = false, onCancel, onConfirm }) => (
   <div id="delete-dialog" className="drawer-backdrop" onClick={onCancel}>
     <div
       className="surface"
@@ -97,9 +141,25 @@ export const DeleteDialog: React.FC<DeleteDialogProps> = ({ onCancel, onConfirm 
       <h3 className="serif-title" style={{ fontSize: '17px', color: 'var(--cinnabar)', marginBottom: '10px' }}>
         确认删除推文？
       </h3>
-      <p style={{ fontSize: '13px', color: 'var(--ink-soft)', lineHeight: '1.6', marginBottom: '20px' }}>
+      <p style={{ fontSize: '13px', color: 'var(--ink-soft)', lineHeight: '1.6', marginBottom: isBookmarked ? '10px' : '20px' }}>
         将从本地数据库与归档目录中彻底删除该推文及配图，不可恢复。
       </p>
+      {isBookmarked && (
+        <p
+          id="delete-bookmarked-warning"
+          style={{
+            fontSize: '12.5px',
+            color: 'var(--amber)',
+            background: 'var(--amber-wash)',
+            padding: '8px 10px',
+            borderRadius: '6px',
+            lineHeight: '1.5',
+            marginBottom: '20px',
+          }}
+        >
+          ★ 该文章已被收藏，删除后将同时从「收藏」中永久移除。
+        </p>
+      )}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
         <button className="secondary-button" onClick={onCancel}>
           取消

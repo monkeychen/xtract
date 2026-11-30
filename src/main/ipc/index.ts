@@ -21,6 +21,7 @@ import { extractTweetId, isTweetContentIncomplete, parseContentTypes } from '../
 import type {
   BatchExportRequest,
   BatchExportSummary,
+  BookmarkUpdateResult,
   Tweet,
   LocalVideoStatus,
   VideoDownloadResult,
@@ -686,6 +687,16 @@ export function registerIpcHandlers(
       return await pipeline.exportSelectedTweets(request, {
         onProgress: (p) => sendEv(p.message, p.percent),
       });
+    }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.TWEETS_SET_BOOKMARK,
+    async (
+      _event,
+      args: { tweetIds: string[]; bookmarked: boolean }
+    ): Promise<BookmarkUpdateResult> => {
+      return storage.setTweetsBookmarked(args?.tweetIds || [], Boolean(args?.bookmarked));
     }
   );
 

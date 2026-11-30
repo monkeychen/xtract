@@ -6,6 +6,8 @@ import { api } from './services/api.js';
 
 export const App: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isBookmarksView, setIsBookmarksView] = useState(false);
+  const [bookmarkedCount, setBookmarkedCount] = useState(0);
   const [xAuthStatus, setXAuthStatus] = useState<{ isValid: boolean; info?: string; screenName?: string }>({
     isValid: false,
   });
@@ -32,6 +34,9 @@ export const App: React.FC = () => {
       {/* 68px Masthead Navigation Bar */}
       <Masthead
         onOpenSettings={() => setIsSettingsOpen(true)}
+        isBookmarksView={isBookmarksView}
+        bookmarkedCount={bookmarkedCount}
+        onToggleBookmarks={() => setIsBookmarksView((prev) => !prev)}
         xAuthStatus={xAuthStatus}
         proxyStatus={proxyStatus}
       />
@@ -58,7 +63,11 @@ export const App: React.FC = () => {
       )}
 
       {/* 核心情报工作台视窗 */}
-      <StudioView />
+      <StudioView
+        isBookmarksView={isBookmarksView}
+        onExitBookmarksView={() => setIsBookmarksView(false)}
+        onBookmarkedCountChange={setBookmarkedCount}
+      />
 
       {/* Slide-over Settings Drawer */}
       <SettingsDrawer

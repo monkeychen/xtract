@@ -103,6 +103,7 @@ describe('Preload & IPC Communication Bridge', () => {
     expect(typeof api.deleteTweets).toBe('function');
     expect(typeof api.exportTweets).toBe('function');
     expect(typeof api.batchExportTweets).toBe('function');
+    expect(typeof api.setTweetsBookmark).toBe('function');
 
     // Window controls & Streaming
     expect(typeof api.minimizeWindow).toBe('function');
@@ -131,6 +132,7 @@ describe('Preload & IPC Communication Bridge', () => {
     expect(mockHandlers.has(IPC_CHANNELS.TWEETS_LIST)).toBe(true);
     expect(mockHandlers.has(IPC_CHANNELS.TWEETS_DELETE)).toBe(true);
     expect(mockHandlers.has(IPC_CHANNELS.TWEETS_BATCH_EXPORT)).toBe(true);
+    expect(mockHandlers.has(IPC_CHANNELS.TWEETS_SET_BOOKMARK)).toBe(true);
     expect(mockHandlers.has(IPC_CHANNELS.WINDOW_MINIMIZE)).toBe(true);
   });
 
@@ -160,7 +162,7 @@ describe('Preload & IPC Communication Bridge', () => {
       expect(typeof config.reportsDir).toBe('string');
       expect(typeof config.configEnvPath).toBe('string');
       expect(typeof config.appVersion).toBe('string');
-      expect(config.appVersion).toBe('0.1.5');
+      expect(config.appVersion).toBe('0.1.6');
       // 子目录由 path.join 生成，Windows 上是反斜杠——断言必须用同源构造而非字面斜杠模板串
       expect(config.dataDir).toBe(path.join(config.storageRoot, 'data'));
       expect(config.articlesDir).toBe(path.join(config.storageRoot, 'articles'));
@@ -240,7 +242,7 @@ describe('Preload & IPC Communication Bridge', () => {
     expect(res).toBe('/Users/test/SelectedDirectory');
   });
 
-  it('CONFIG_GET 必须在开发态屏蔽 Electron 内核版本，永远返回业务版本 0.1.5', async () => {
+  it('CONFIG_GET 必须在开发态屏蔽 Electron 内核版本，永远返回业务版本 0.1.6', async () => {
     const electron = await import('electron');
     // 模拟开发态：未打包，app.getVersion() 返回 Electron 引擎版本
     (electron.app as any).isPackaged = false;
@@ -250,18 +252,18 @@ describe('Preload & IPC Communication Bridge', () => {
     registerIpcHandlers(undefined, { force: true });
 
     const config = await xtractApiImplementation.getConfig();
-    expect(config.appVersion).toBe('0.1.5');
+    expect(config.appVersion).toBe('0.1.6');
     expect(config.appVersion).not.toBe('42.11.8');
 
     // 模拟打包态：已打包，app.getVersion() 返回打包应用版本
     (electron.app as any).isPackaged = true;
-    (electron.app as any).getVersion = vi.fn(() => '0.1.5-packaged');
+    (electron.app as any).getVersion = vi.fn(() => '0.1.6-packaged');
 
     _resetRegisteredForTest();
     registerIpcHandlers(undefined, { force: true });
 
     const packagedConfig = await xtractApiImplementation.getConfig();
-    expect(packagedConfig.appVersion).toBe('0.1.5-packaged');
+    expect(packagedConfig.appVersion).toBe('0.1.6-packaged');
   });
 
   it('UT-7: IPC VIDEO_STATUS, VIDEO_DOWNLOAD, VIDEO_DOWNLOAD_CANCEL and AUTO_DOWNLOAD_VIDEOS config', async () => {
@@ -343,6 +345,74 @@ describe('Preload & IPC Communication Bridge', () => {
       else process.env.XTRACT_STORAGE_ROOT = origRoot;
       if (origAuto === undefined) delete process.env.AUTO_DOWNLOAD_VIDEOS;
       else process.env.AUTO_DOWNLOAD_VIDEOS = origAuto;
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('UT-4: IPC TWEETS_SET_BOOKMARK should toggle bookmarks and sync count/list queries', async () => {
+    const origRoot = process.env.XTRACT_STORAGE_ROOT;
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'xtract_ipc_bm_'));
+    process.env.XTRACT_STORAGE_ROOT = tmpRoot;
+
+    try {
+      const { Storage } = await import('../src/main/storage/index.js');
+      const seedStorage = new Storage(path.join(tmpRoot, 'data', 'tweets.db'));
+      seedStorage.saveTweets([
+        {
+          tweet_id: 'bm_ipc_1',
+          text: 'First article for bookmark IPC test',
+          author_id: 'a1',
+          author_name: 'Alice',
+          author_username: 'alice',
+          created_at: '2026-11-30T08:00:00Z',
+          like_count: 100,
+          retweet_count: 10,
+          reply_count: 2,
+          is_article: true,
+        },
+        {
+          tweet_id: 'bm_ipc_2',
+          text: 'Second article for bookmark IPC test',
+          author_id: 'a2',
+          author_name: 'Bob',
+          author_username: 'bob',
+          created_at: '2026-11-30T09:00:00Z',
+          like_count: 200,
+          retweet_count: 20,
+          reply_count: 4,
+          is_article: true,
+        },
+      ]);
+      seedStorage.close();
+
+      _resetRegisteredForTest();
+      registerIpcHandlers(undefined, { force: true });
+
+      const addRes = await xtractApiImplementation.setTweetsBookmark(['bm_ipc_1', 'bm_ipc_2'], true);
+      expect(addRes.updatedCount).toBe(2);
+      expect(addRes.bookmarkedCount).toBe(2);
+
+      const countRes = await xtractApiImplementation.countTweets({ bookmarkedOnly: true });
+      expect(countRes).toBe(2);
+
+      const listRes = await xtractApiImplementation.listTweets({
+        bookmarkedOnly: true,
+        sortBy: 'bookmarked_at',
+        limit: 20,
+      });
+      expect(listRes.map((t) => t.tweet_id).sort()).toEqual(['bm_ipc_1', 'bm_ipc_2']);
+      expect(listRes.every((t) => t.is_bookmarked === true && Boolean(t.bookmarked_at))).toBe(true);
+
+      const removeRes = await xtractApiImplementation.setTweetsBookmark(['bm_ipc_1'], false);
+      expect(removeRes.updatedCount).toBe(1);
+      expect(removeRes.bookmarkedCount).toBe(1);
+
+      const remaining = await xtractApiImplementation.listTweets({ bookmarkedOnly: true, limit: 20 });
+      expect(remaining.map((t) => t.tweet_id)).toEqual(['bm_ipc_2']);
+    } finally {
+      _resetRegisteredForTest();
+      if (origRoot === undefined) delete process.env.XTRACT_STORAGE_ROOT;
+      else process.env.XTRACT_STORAGE_ROOT = origRoot;
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });

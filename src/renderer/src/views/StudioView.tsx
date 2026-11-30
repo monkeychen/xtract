@@ -9,6 +9,9 @@ import { ImageLightbox } from './studio/ImageLightbox.js';
 interface StudioViewProps {
   initialSearchQuery?: string;
   jumpAction?: import('../types.js').StudioJumpAction | null;
+  isBookmarksView?: boolean;
+  onExitBookmarksView?: () => void;
+  onBookmarkedCountChange?: (count: number) => void;
 }
 
 /**
@@ -17,21 +20,34 @@ interface StudioViewProps {
  * 本组件只负责布局：所有状态与业务编排由 useStudioData 提供，
  * 展示逻辑拆分为 views/studio/ 下的独立模块。
  */
-export const StudioView: React.FC<StudioViewProps> = ({ initialSearchQuery, jumpAction }) => {
+export const StudioView: React.FC<StudioViewProps> = ({
+  initialSearchQuery,
+  jumpAction,
+  isBookmarksView = false,
+  onExitBookmarksView,
+  onBookmarkedCountChange,
+}) => {
   const {
     dataSource, crawlLimit, crawlProgress, customListId, isLoading, isSyncingLists,
     minLikes, sortBy, contentTypeFilter, openMenu, searchQuery, selectedList, streamFilter, totalDbCount, userHandle, userLists,
-    tweets, filteredTweets, selectedTweet, exportPath, isDetailLoading, checkedIds, allChecked,
+    tweets, filteredTweets, selectedTweet, exportPath, isDetailLoading, checkedIds, allChecked, bookmarkedSelectedCount,
     deleteConfirmOpen, batchDeleteConfirmOpen, batchExportDialogOpen, exportMode, exportTargetDir,
     autoDownloadVideos, isExporting, exportProgress, previewImage, setPreviewImage, toastMessage,
     showToast, handleSyncOnlineLists, loadLocalTweets, handleSwitchDataSource, handleCrawl,
     handleSearchChange, handleUserChange, handleStreamFilterChange, handleSelectTweet,
     handleLoadMore, toggleCheck, handleToggleSelectAll, handleDeleteSingle, handleBatchDelete,
+    handleToggleBookmark, handleBatchBookmark,
     handleOpenBatchExportDialog, handleExportModeChange, handleSelectExportDir, handleConfirmBatchExport,
     handleRevealInFinder, handleOpenInX, handleForceRefreshTweet,
     setCrawlLimit, setMinLikes, handleSortByChange, handleContentTypeFilterChange, setOpenMenu, setSelectedList, setCustomListId,
     setDeleteConfirmOpen, setBatchDeleteConfirmOpen, setBatchExportDialogOpen, setCheckedIds,
-  } = useStudioData({ initialSearchQuery, jumpAction });
+  } = useStudioData({
+    initialSearchQuery,
+    jumpAction,
+    isBookmarksView,
+    onExitBookmarksView,
+    onBookmarkedCountChange,
+  });
 
   return (
     <main id="view-studio" className="view-container active">
@@ -109,6 +125,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ initialSearchQuery, jump
           onSortByChange={handleSortByChange}
           onContentTypeFilterChange={handleContentTypeFilterChange}
           onSelectTweet={handleSelectTweet}
+          onToggleBookmark={handleToggleBookmark}
           onToggleCheck={toggleCheck}
           onToggleSelectAll={handleToggleSelectAll}
           onLoadMore={handleLoadMore}
@@ -123,6 +140,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ initialSearchQuery, jump
           onOpenInX={handleOpenInX}
           onRevealInFinder={handleRevealInFinder}
           onForceRefresh={handleForceRefreshTweet}
+          onToggleBookmark={handleToggleBookmark}
           onRequestDelete={() => setDeleteConfirmOpen(true)}
           onPreviewImage={setPreviewImage}
           onToast={showToast}
@@ -133,6 +151,9 @@ export const StudioView: React.FC<StudioViewProps> = ({ initialSearchQuery, jump
       {checkedIds.size > 0 && (
         <BatchActionBar
           selectedCount={checkedIds.size}
+          isBookmarksView={dataSource === 'bookmarks'}
+          onBatchBookmark={() => handleBatchBookmark(true)}
+          onBatchUnbookmark={() => handleBatchBookmark(false)}
           onExport={handleOpenBatchExportDialog}
           onRequestDelete={() => setBatchDeleteConfirmOpen(true)}
           onClearSelection={() => setCheckedIds(new Set())}
@@ -159,6 +180,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ initialSearchQuery, jump
       {batchDeleteConfirmOpen && (
         <BatchDeleteDialog
           selectedCount={checkedIds.size}
+          bookmarkedSelectedCount={bookmarkedSelectedCount}
           onCancel={() => setBatchDeleteConfirmOpen(false)}
           onConfirm={handleBatchDelete}
         />
@@ -167,6 +189,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ initialSearchQuery, jump
       {/* 删除确认对话框 */}
       {deleteConfirmOpen && (
         <DeleteDialog
+          isBookmarked={Boolean(selectedTweet?.is_bookmarked)}
           onCancel={() => setDeleteConfirmOpen(false)}
           onConfirm={handleDeleteSingle}
         />

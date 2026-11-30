@@ -1,0 +1,607 @@
+<!-- doc: prototype | product: v0.1.6 | milestone: m1 | status: approved -->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Xtract v0.1.6 M1 高保真原型 — 精选文章收藏与右上角「★ 收藏」视图</title>
+  <style>
+    :root {
+      --paper: #f7f3eb;
+      --paper-raised: #fdfbf7;
+      --paper-sunken: #efe9dc;
+      --ink: #1f1c18;
+      --ink-soft: #575148;
+      --ink-faint: #8c8478;
+      --line: rgba(31, 28, 24, 0.11);
+      --line-strong: rgba(31, 28, 24, 0.22);
+      --cinnabar: #b53a28;
+      --cinnabar-wash: rgba(181, 58, 40, 0.08);
+      --gold: #c27d14;
+      --gold-wash: rgba(194, 125, 20, 0.11);
+      --accent: #10b981;
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+      --font-serif: "Songti SC", "Noto Serif SC", Georgia, serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font-sans);
+      background: var(--paper);
+      color: var(--ink);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* 原型评审切换条 */
+    .proto-bar {
+      background: #1f1c18;
+      color: #f7f3eb;
+      padding: 8px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .proto-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .proto-btn {
+      background: rgba(255,255,255,0.1);
+      color: #f7f3eb;
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .proto-btn.active { background: var(--cinnabar); border-color: var(--cinnabar); font-weight: 600; }
+
+    /* Masthead (68px) */
+    .masthead {
+      height: 60px;
+      padding: 0 24px;
+      background: var(--paper-raised);
+      border-bottom: 1px solid var(--line-strong);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .serif-title { font-family: var(--font-serif); font-weight: 700; }
+    .masthead-right { display: flex; align-items: center; gap: 10px; }
+
+    .btn {
+      font-size: 12.5px;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 500;
+      border: 1px solid var(--line-strong);
+      background: var(--paper);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { background: var(--paper-raised); border-color: var(--ink-soft); }
+    .btn-primary {
+      background: var(--cinnabar);
+      border-color: var(--cinnabar);
+      color: #fff;
+    }
+    .btn-primary:hover { opacity: 0.92; background: var(--cinnabar); border-color: var(--cinnabar); }
+
+    /* 右上角「★ 收藏」入口按钮（位于设置右侧） */
+    .btn-bookmarks {
+      border-color: var(--line-strong);
+      background: var(--paper);
+      color: var(--ink);
+    }
+    .btn-bookmarks.active {
+      background: var(--cinnabar-wash);
+      border-color: var(--cinnabar);
+      color: var(--cinnabar);
+      font-weight: 600;
+    }
+    .count-pill {
+      font-size: 11px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: var(--paper-sunken);
+      color: var(--ink-soft);
+      font-variant-numeric: tabular-nums;
+      line-height: 18px;
+    }
+    .btn-bookmarks.active .count-pill {
+      background: var(--cinnabar);
+      color: #fff;
+    }
+
+    /* 详情栏收藏按钮 */
+    .btn-star.starred {
+      background: var(--gold-wash);
+      border-color: rgba(194, 125, 20, 0.45);
+      color: var(--gold);
+      font-weight: 600;
+    }
+
+    /* 顶栏数据源工具条 (54px) */
+    .source-bar {
+      padding: 10px 24px;
+      background: var(--paper);
+      border-bottom: 1px solid var(--line-strong);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      min-height: 54px;
+      flex-shrink: 0;
+    }
+    .chips { display: flex; gap: 5px; flex-shrink: 0; }
+    .chip {
+      font-size: 12.5px;
+      padding: 5px 11px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--paper-raised);
+      color: var(--ink-soft);
+      cursor: pointer;
+    }
+    .chip.active {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: var(--paper);
+      font-weight: 600;
+    }
+    .context-zone { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+    .text-input {
+      flex: 1;
+      height: 32px;
+      padding: 0 12px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--paper-raised);
+      font-size: 13px;
+      color: var(--ink);
+      outline: none;
+    }
+    .snr-group {
+      display: flex;
+      gap: 5px;
+      border-left: 1px solid var(--line);
+      padding-left: 12px;
+      flex-shrink: 0;
+    }
+
+    /* Master-Detail 双栏工作台 */
+    .studio-layout {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      flex: 1;
+      overflow: hidden;
+    }
+    .sidebar {
+      border-right: 1px solid var(--line);
+      background: var(--paper);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .sidebar-toolbar {
+      height: 38px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--line);
+      background: var(--paper-sunken);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .sidebar-left { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-soft); }
+    .divider { width: 1px; height: 12px; background: var(--line-strong); }
+    .sidebar-select {
+      height: 24px;
+      padding: 0 8px;
+      font-size: 11.5px;
+      border-radius: 5px;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      color: var(--ink-soft);
+    }
+
+    .feed-list { flex: 1; overflow-y: auto; }
+    .feed-item {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
+      cursor: pointer;
+      position: relative;
+      transition: background 0.12s ease;
+    }
+    .feed-item:hover { background: rgba(255, 253, 248, 0.95); }
+    .feed-item.selected { background: var(--cinnabar-wash); }
+    .feed-item.selected::before {
+      content: "";
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 3.5px;
+      background: var(--cinnabar);
+    }
+    .feed-row1 { display: flex; align-items: center; gap: 7px; margin-bottom: 5px; }
+    .avatar {
+      width: 22px; height: 22px; border-radius: 4px;
+      background: var(--ink); color: var(--paper);
+      font-size: 11px; font-weight: 700;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .author-name { font-size: 12.5px; font-weight: 600; }
+    .author-handle { font-size: 11px; color: var(--ink-faint); }
+    .metrics { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ink-faint); }
+    .star-inline {
+      border: none; background: transparent; cursor: pointer;
+      font-size: 14px; line-height: 1; padding: 2px;
+      color: var(--ink-faint); opacity: 0; transition: opacity 0.15s ease, transform 0.12s ease;
+    }
+    .feed-item:hover .star-inline { opacity: 0.75; }
+    .star-inline:hover { opacity: 1; transform: scale(1.12); color: var(--gold); }
+    .star-inline.starred { opacity: 1; color: var(--gold); }
+
+    .feed-row2 { display: flex; align-items: center; gap: 6px; }
+    .tag-art {
+      font-size: 10.5px; padding: 1px 6px; border-radius: 4px;
+      background: rgba(16, 185, 129, 0.12); color: var(--accent); font-weight: 600; flex-shrink: 0;
+    }
+    .item-title {
+      font-size: 13px; font-weight: 600;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    /* 右栏详情 */
+    .detail {
+      background: var(--paper-raised);
+      overflow-y: auto;
+      padding: 28px 40px;
+    }
+    .detail-inner { max-width: 720px; margin: 0 auto; }
+    .detail-head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding-bottom: 16px; border-bottom: 1px solid var(--line-strong); margin-bottom: 18px;
+      gap: 12px;
+    }
+    .detail-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .detail-body h1 { font-family: var(--font-serif); font-size: 22px; margin-bottom: 14px; line-height: 1.4; }
+    .detail-body p { font-size: 14.5px; line-height: 1.85; color: var(--ink-soft); margin-bottom: 12px; }
+
+    /* 底部浮动条 */
+    .selbar {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--paper-raised);
+      border: 1px solid var(--line-strong);
+      box-shadow: 0 8px 24px rgba(31, 28, 24, 0.14);
+      border-radius: 999px;
+      padding: 8px 16px;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      z-index: 20;
+    }
+    .selbar.show { display: flex; }
+
+    /* 删除已收藏确认弹窗 */
+    .backdrop {
+      position: fixed; inset: 0;
+      background: rgba(31, 28, 24, 0.36);
+      backdrop-filter: blur(2px);
+      display: none; align-items: center; justify-content: center; z-index: 30;
+    }
+    .backdrop.show { display: flex; }
+    .modal {
+      width: 410px; padding: 24px; border-radius: 10px;
+      background: var(--paper-raised); border: 1px solid var(--line-strong);
+      box-shadow: 0 18px 48px rgba(31, 28, 24, 0.2);
+    }
+
+    .toast {
+      position: fixed; top: 72px; right: 24px;
+      background: var(--ink); color: var(--paper);
+      padding: 9px 15px; border-radius: 6px; font-size: 12.5px;
+      display: none; z-index: 40;
+    }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="proto-bar">
+    <span><strong>Xtract v0.1.6 · M1 高保真原型</strong> — 右上角「★ 收藏」入口与收藏交互闭环</span>
+    <div class="proto-tabs">
+      <button class="proto-btn active" onclick="setPreset('following', this)">1. 关注流（详情+列表星标）</button>
+      <button class="proto-btn" onclick="setPreset('bookmarks', this)">2. 右上角「★ 收藏」视图</button>
+      <button class="proto-btn" onclick="setPreset('batch', this)">3. 多选浮动条批量收藏</button>
+      <button class="proto-btn" onclick="setPreset('emptyBookmarks', this)">4. 收藏为空态</button>
+      <button class="proto-btn" onclick="setPreset('deleteWarn', this)">5. 删除已收藏提醒</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">★ 已加入收藏</div>
+
+  <!-- 68px Masthead：设置右侧为全局「★ 收藏」按钮 -->
+  <header class="masthead">
+    <div style="display: flex; align-items: baseline; gap: 8px;">
+      <span class="serif-title" style="font-size: 21px; letter-spacing: 0.04em;">XTRACT</span>
+      <span style="font-size: 13px; color: var(--ink-soft); font-weight: 600;">情报工作台</span>
+    </div>
+    <div class="masthead-right">
+      <button class="btn">⚙️ 设置</button>
+      <button class="btn btn-bookmarks" id="btn-masthead-bookmarks" onclick="toggleBookmarksView()">
+        <span>★ 收藏</span>
+        <span class="count-pill" id="masthead-bm-count">2</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 顶栏数据源工具条 -->
+  <div class="source-bar">
+    <div class="chips" id="source-chips">
+      <div class="chip active" onclick="exitBookmarks('following')">关注流</div>
+      <div class="chip" onclick="exitBookmarks('recommended')">推荐流</div>
+      <div class="chip" onclick="exitBookmarks('user')">博主追踪</div>
+      <div class="chip" onclick="exitBookmarks('lists')">X 列表</div>
+      <div class="chip" onclick="exitBookmarks('search')">全网搜索</div>
+    </div>
+
+    <div class="context-zone" id="context-normal">
+      <input class="text-input" placeholder="🔍 输入【关键词】即触发本地搜索关注流推文" />
+      <button class="btn btn-primary">🔄 抓取最新 20 条 ▾</button>
+    </div>
+
+    <div class="context-zone" id="context-bookmarks" style="display: none;">
+      <input class="text-input" placeholder="🔍 输入【关键词】搜索已收藏文章" />
+    </div>
+
+    <div class="snr-group">
+      <div class="chip active">全部</div>
+      <div class="chip">50+ 赞</div>
+      <div class="chip">200+ 赞</div>
+    </div>
+  </div>
+
+  <!-- Master-Detail 双栏 -->
+  <div class="studio-layout">
+    <aside class="sidebar">
+      <div class="sidebar-toolbar">
+        <div class="sidebar-left">
+          <input type="checkbox" id="check-all" />
+          <span>全选</span>
+          <span class="divider"></span>
+          <span id="sidebar-source-label" style="color: var(--ink-faint);">关注流</span>
+          <span id="sidebar-count" style="color: var(--ink-faint); font-size: 11px;">3条</span>
+        </div>
+        <div style="display: flex; gap: 5px;">
+          <select class="sidebar-select">
+            <option>全部类型</option>
+            <option>专栏文章</option>
+            <option>长推文</option>
+            <option>短推文</option>
+          </select>
+          <select class="sidebar-select" id="sort-select">
+            <option value="bookmarked_at" id="opt-bm-sort" style="display: none;">最近收藏</option>
+            <option value="created_at" selected>最新发布</option>
+            <option value="fetched_at">最近抓取</option>
+            <option value="likes">点赞最多</option>
+            <option value="views">浏览最多</option>
+          </select>
+        </div>
+      </div>
+      <div class="feed-list" id="feed-list"></div>
+    </aside>
+
+    <main class="detail" id="detail-pane"></main>
+  </div>
+
+  <!-- 底部浮动批量条 -->
+  <div class="selbar" id="selbar">
+    <span style="color: var(--cinnabar); font-weight: 600; font-size: 13px;">已选 2 篇</span>
+    <button class="btn" id="btn-float-bm" style="padding: 4px 12px; font-size: 12px;" onclick="showToast('★ 已将 2 篇文章加入收藏')">☆ 收藏所选</button>
+    <button class="btn" style="padding: 4px 12px; font-size: 12px;">导出 Markdown</button>
+    <button class="btn btn-primary" style="padding: 4px 12px; font-size: 12px;">删除所选</button>
+    <button class="btn" style="border: none; background: transparent; padding: 4px 8px; font-size: 12px;" onclick="document.getElementById('selbar').classList.remove('show')">取消</button>
+  </div>
+
+  <!-- 删除已收藏文章二次确认 -->
+  <div class="backdrop" id="delete-modal" onclick="this.classList.remove('show')">
+    <div class="modal" onclick="event.stopPropagation()">
+      <h3 class="serif-title" style="font-size: 17px; color: var(--cinnabar); margin-bottom: 10px;">确认删除已收藏文章？</h3>
+      <p style="font-size: 13px; color: var(--ink-soft); line-height: 1.65; margin-bottom: 18px;">
+        <strong style="color: var(--gold);">★ 该文章已加入收藏</strong>，删除后将从本地 SQLite 数据库、收藏列表与磁盘归档目录中彻底移除，此操作不可恢复。
+      </p>
+      <div style="display: flex; justify-content: flex-end; gap: 10px;">
+        <button class="btn" onclick="document.getElementById('delete-modal').classList.remove('show')">取消</button>
+        <button class="btn btn-primary" onclick="document.getElementById('delete-modal').classList.remove('show')">确认删除</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tweets = [
+      {
+        id: '1', author: '波波驴', handle: 'bobolv235824', likes: '1.4k', time: '2小时前',
+        title: 'AI 一到特写就露馅？140 张表情图、152 条提示词，拆解同一张脸的演技',
+        body: '同一条坏消息，AI 第一秒就哭了。\n\n换个写法：她把最后一行又读了一遍，嘴唇动了动，没出声。直到镜头切走，她也没掉一滴眼泪。\n\n这两段都叫「悲伤」。但只有后一段，你会想知道她到底看见了什么。',
+        bookmarked: true,
+      },
+      {
+        id: '2', author: 'Andrej Karpathy', handle: 'karpathy', likes: '14.2k', time: '5小时前',
+        title: 'Building LLM Agents That Actually Work in Production',
+        body: 'The transition from pre-training heavy AI models to test-time reasoning compute is fundamentally changing developer ergonomics. High-signal curation beats infinite scrolling every single day.',
+        bookmarked: true,
+      },
+      {
+        id: '3', author: 'XAI Wind', handle: 'xaiwind', likes: '820', time: '昨天',
+        title: '从零设计个人高信噪比情报工作台的 7 条工程原则',
+        body: '工具的本质是帮人把注意力从信息噪声中夺回来。先做减法，把每天真正值得重读的文章沉淀进收藏库，再一键合并导出做深度思考。',
+        bookmarked: false,
+      },
+    ];
+
+    let inBookmarks = false;
+    let selectedId = '1';
+    let forceEmpty = false;
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2200);
+    }
+
+    function toggleStar(id, e) {
+      if (e) e.stopPropagation();
+      const item = tweets.find((t) => t.id === id);
+      if (!item) return;
+      item.bookmarked = !item.bookmarked;
+      showToast(item.bookmarked ? '★ 已加入收藏' : '已取消收藏');
+      render();
+    }
+
+    function toggleBookmarksView() {
+      inBookmarks = !inBookmarks;
+      forceEmpty = false;
+      render();
+    }
+
+    function exitBookmarks() {
+      inBookmarks = false;
+      forceEmpty = false;
+      render();
+    }
+
+    function render() {
+      const bmCount = forceEmpty ? 0 : tweets.filter((t) => t.bookmarked).length;
+      const bmBtn = document.getElementById('btn-masthead-bookmarks');
+      bmBtn.classList.toggle('active', inBookmarks);
+      const pill = document.getElementById('masthead-bm-count');
+      pill.textContent = String(bmCount);
+      pill.style.display = bmCount > 0 ? 'inline-block' : 'none';
+
+      document.querySelectorAll('#source-chips .chip').forEach((c, idx) => {
+        c.classList.toggle('active', !inBookmarks && idx === 0);
+      });
+      document.getElementById('context-normal').style.display = inBookmarks ? 'none' : 'flex';
+      document.getElementById('context-bookmarks').style.display = inBookmarks ? 'flex' : 'none';
+      document.getElementById('sidebar-source-label').textContent = inBookmarks ? '收藏' : '关注流';
+
+      const optBm = document.getElementById('opt-bm-sort');
+      const sortSel = document.getElementById('sort-select');
+      optBm.style.display = inBookmarks ? 'block' : 'none';
+      sortSel.value = inBookmarks ? 'bookmarked_at' : 'created_at';
+
+      document.getElementById('btn-float-bm').textContent = inBookmarks ? '取消收藏' : '☆ 收藏所选';
+
+      const visible = forceEmpty ? [] : (inBookmarks ? tweets.filter((t) => t.bookmarked) : tweets);
+      document.getElementById('sidebar-count').textContent = `${visible.length}条`;
+
+      const listEl = document.getElementById('feed-list');
+      if (visible.length === 0) {
+        listEl.innerHTML = `
+          <div style="padding: 44px 22px; text-align: center; color: var(--ink-soft);">
+            <div style="font-size: 28px; margin-bottom: 10px;">☆</div>
+            <div style="font-size: 13.5px; font-weight: 600; color: var(--ink); margin-bottom: 6px;">暂无收藏文章</div>
+            <div style="font-size: 12px; color: var(--ink-faint); line-height: 1.6;">
+              阅读任意文章时点击右上角「☆ 收藏」或列表星标，即可把精选内容沉淀到此处。
+            </div>
+          </div>`;
+        document.getElementById('detail-pane').innerHTML = `
+          <div style="height: 100%; display: flex; align-items: center; justify-content: center; color: var(--ink-faint); font-size: 13px;">
+            暂无可展示的收藏文章
+          </div>`;
+        return;
+      }
+
+      if (!visible.some((t) => t.id === selectedId)) selectedId = visible[0].id;
+      listEl.innerHTML = visible.map((t) => `
+        <div class="feed-item ${t.id === selectedId ? 'selected' : ''}" onclick="selectedId='${t.id}';render()">
+          <div class="feed-row1">
+            <input type="checkbox" onclick="event.stopPropagation()" />
+            <div class="avatar">${t.author[0].toUpperCase()}</div>
+            <span class="author-name">${t.author}</span>
+            <span class="author-handle">@${t.handle}</span>
+            <div class="metrics">
+              <span>❤️ ${t.likes}</span>
+              <button class="star-inline ${t.bookmarked ? 'starred' : ''}" title="${t.bookmarked ? '取消收藏' : '加入收藏'}" onclick="toggleStar('${t.id}', event)">
+                ${t.bookmarked ? '★' : '☆'}
+              </button>
+            </div>
+          </div>
+          <div class="feed-row2">
+            <span class="tag-art">📰 专栏文章</span>
+            <span class="item-title">${t.title}</span>
+          </div>
+        </div>
+      `).join('');
+
+      const cur = visible.find((t) => t.id === selectedId) || visible[0];
+      document.getElementById('detail-pane').innerHTML = `
+        <div class="detail-inner">
+          <div class="detail-head">
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <div class="avatar" style="width: 42px; height: 42px; font-size: 17px;">${cur.author[0].toUpperCase()}</div>
+              <div>
+                <div class="serif-title" style="font-size: 17px;">${cur.author}</div>
+                <div style="font-size: 12px; color: var(--ink-faint);">@${cur.handle} · ${cur.time}</div>
+              </div>
+            </div>
+            <div class="detail-actions">
+              <button class="btn btn-star ${cur.bookmarked ? 'starred' : ''}" style="font-size: 12px;" onclick="toggleStar('${cur.id}')">
+                ${cur.bookmarked ? '★ 已收藏' : '☆ 收藏'}
+              </button>
+              <button class="btn" style="font-size: 12px;">🔄 同步全文</button>
+              <button class="btn" style="font-size: 12px;">本地文件</button>
+              <button class="btn" style="font-size: 12px;">在 X 打开 ↗</button>
+              <button class="btn" style="font-size: 12px; color: var(--cinnabar);" onclick="document.getElementById('delete-modal').classList.add('show')">删除</button>
+            </div>
+          </div>
+          <div class="detail-body">
+            <h1>${cur.title}</h1>
+            ${cur.body.split('\n\n').map((p) => `<p>${p}</p>`).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function setPreset(name, btn) {
+      document.querySelectorAll('.proto-btn').forEach((b) => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      document.getElementById('selbar').classList.remove('show');
+      document.getElementById('delete-modal').classList.remove('show');
+      forceEmpty = false;
+      if (name === 'following') {
+        inBookmarks = false;
+        selectedId = '1';
+      } else if (name === 'bookmarks') {
+        inBookmarks = true;
+        selectedId = '1';
+      } else if (name === 'batch') {
+        inBookmarks = false;
+        document.getElementById('selbar').classList.add('show');
+      } else if (name === 'emptyBookmarks') {
+        inBookmarks = true;
+        forceEmpty = true;
+      } else if (name === 'deleteWarn') {
+        inBookmarks = true;
+        selectedId = '1';
+        document.getElementById('delete-modal').classList.add('show');
+      }
+      render();
+    }
+
+    render();
+  </script>
+</body>
+</html>

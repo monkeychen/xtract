@@ -28,6 +28,7 @@ export interface TweetListPaneProps {
   onSortByChange: (sortBy: TweetSortBy) => void;
   onContentTypeFilterChange: (contentType: TweetContentTypeFilter) => void;
   onSelectTweet: (tweet: Tweet) => void;
+  onToggleBookmark: (tweet: Tweet) => void;
   onToggleCheck: (tweetId: string, e: React.MouseEvent<HTMLInputElement>) => void;
   onToggleSelectAll: (checked: boolean) => void;
   onLoadMore: () => void;
@@ -57,6 +58,7 @@ export const TweetListPane: React.FC<TweetListPaneProps> = ({
   onSortByChange,
   onContentTypeFilterChange,
   onSelectTweet,
+  onToggleBookmark,
   onToggleCheck,
   onToggleSelectAll,
   onLoadMore,
@@ -92,6 +94,7 @@ export const TweetListPane: React.FC<TweetListPaneProps> = ({
               {dataSource === 'search' && (searchQuery.trim() ? `搜: ${searchQuery.trim()}` : '全库推文')}
               {dataSource === 'user' && (userHandle.trim() ? `@${userHandle.trim().replace(/^@/, '')}` : '全部博主')}
               {dataSource === 'lists' && 'X 列表'}
+              {dataSource === 'bookmarks' && '收藏'}
             </span>
             <span
               id="feed-header-total"
@@ -123,10 +126,11 @@ export const TweetListPane: React.FC<TweetListPaneProps> = ({
             <select
               id="feed-sort-select"
               aria-label="排序方式"
-              className={`sidebar-select ${sortBy !== 'created_at' ? 'active' : ''}`}
+              className={`sidebar-select ${sortBy !== (dataSource === 'bookmarks' ? 'bookmarked_at' : 'created_at') ? 'active' : ''}`}
               value={sortBy}
               onChange={(e) => onSortByChange(e.target.value as TweetSortBy)}
             >
+              {dataSource === 'bookmarks' && <option value="bookmarked_at">最近收藏</option>}
               <option value="created_at">最新发布</option>
               <option value="fetched_at">最近抓取</option>
               <option value="likes">点赞最多</option>
@@ -217,12 +221,24 @@ export const TweetListPane: React.FC<TweetListPaneProps> = ({
                     </span>
                   </div>
                   {relTime && <span className="feed-item-time">{relTime}</span>}
-                  <div style={{ marginLeft: 'auto', display: 'flex', gap: '6px', fontSize: '11px', color: 'var(--ink-faint)', flexShrink: 0 }}>
+                  <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: 'var(--ink-faint)', flexShrink: 0 }}>
                     {sortBy === 'views' && (tweet.view_count || 0) > 0 && (
                       <span>👁️ {formatCount(tweet.view_count || 0)}</span>
                     )}
                     <span>❤️ {formatCount(tweet.like_count)}</span>
                     {tweet.retweet_count > 0 && <span>🔁 {formatCount(tweet.retweet_count)}</span>}
+                    <button
+                      type="button"
+                      className={`tweet-bookmark-btn ${tweet.is_bookmarked ? 'bookmarked' : ''}`}
+                      aria-label={tweet.is_bookmarked ? '取消收藏' : '收藏此文章'}
+                      title={tweet.is_bookmarked ? '取消收藏' : '收藏此文章'}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleBookmark(tweet);
+                      }}
+                    >
+                      {tweet.is_bookmarked ? '★' : '☆'}
+                    </button>
                   </div>
                 </div>
 
@@ -297,6 +313,10 @@ export const TweetListPane: React.FC<TweetListPaneProps> = ({
                     {dataSource === 'following' && '本地暂无关注流推文'}
                     {dataSource === 'recommended' && '本地暂无推荐流推文'}
                     {dataSource === 'lists' && '本地暂无该列表推文'}
+                    {dataSource === 'bookmarks' &&
+                      (streamFilter.trim()
+                        ? `收藏中暂无与「${streamFilter.trim()}」相关的文章`
+                        : '暂无收藏文章')}
                   </div>
                   <div style={{ fontSize: '12px', color: 'var(--ink-faint)', marginBottom: '14px', lineHeight: '1.5' }}>
                     {dataSource === 'user' && (userHandle.trim() ? '点击右上角「抓取推文」，一键从 X 实时抓取该博主主页最新内容落库' : '在上方输入框中输入博主用户名（如 @username），可检索本地或抓取线上最新推文')}
@@ -304,6 +324,10 @@ export const TweetListPane: React.FC<TweetListPaneProps> = ({
                     {dataSource === 'following' && '点击右上角「抓取最新」，一键拉取关注流最新推文'}
                     {dataSource === 'recommended' && '点击右上角「抓取最新」，一键拉取推荐流 (For You) 最新推文'}
                     {dataSource === 'lists' && '点击右上角「抓取最新」，从指定列表拉取最新推文'}
+                    {dataSource === 'bookmarks' &&
+                      (streamFilter.trim()
+                        ? '可清空或更换搜索关键词重试'
+                        : '阅读文章时点击右上角「☆ 收藏」或列表星标，好文章将永久沉淀在此')}
                   </div>
                   {(dataSource === 'following' || dataSource === 'recommended' || dataSource === 'lists' || (dataSource === 'search' && searchQuery.trim()) || (dataSource === 'user' && userHandle.trim())) && (
                     <button

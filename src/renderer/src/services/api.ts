@@ -1,6 +1,7 @@
 import type {
   BatchExportRequest,
   BatchExportSummary,
+  BookmarkUpdateResult,
   StreamEvent,
   AppConfigView,
   XListInfo,
@@ -12,6 +13,8 @@ import { MOCK_REPORTS, MOCK_TRENDS, MOCK_TWEETS } from '../types';
 import { classifyTweet } from '../views/studio/logic';
 
 class ApiService {
+  private demoBookmarks = new Map<string, string>();
+
   private hasNativeApi(): boolean {
     return typeof window !== 'undefined' && Boolean(window.xtractAPI);
   }
@@ -67,7 +70,7 @@ class ApiService {
       return window.xtractAPI.getConfig();
     }
     return {
-      appVersion: '0.1.5',
+      appVersion: '0.1.6',
       httpProxy: 'http://127.0.0.1:8118',
       llmProvider: 'gemini',
       llmAuthMode: 'api_key',
@@ -210,7 +213,14 @@ class ApiService {
       return window.xtractAPI.listTweets(options);
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
-    let result = [...MOCK_TWEETS];
+    let result = MOCK_TWEETS.map((t) => ({
+      ...t,
+      is_bookmarked: this.demoBookmarks.has(t.tweet_id),
+      bookmarked_at: this.demoBookmarks.get(t.tweet_id),
+    }));
+    if (options.bookmarkedOnly) {
+      result = result.filter((t) => t.is_bookmarked);
+    }
     if (options.user) {
       result = result.filter(
         (t) => t.author_username.toLowerCase() === options.user?.toLowerCase()
@@ -247,6 +257,9 @@ class ApiService {
       );
     }
     result.sort((a, b) => {
+      if (options.sortBy === 'bookmarked_at') {
+        return new Date(b.bookmarked_at || 0).getTime() - new Date(a.bookmarked_at || 0).getTime();
+      }
       if (options.sortBy === 'likes') {
         return (b.like_count || 0) - (a.like_count || 0);
       }
@@ -268,7 +281,13 @@ class ApiService {
       return window.xtractAPI.countTweets(options);
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
-    let result = [...MOCK_TWEETS];
+    let result = MOCK_TWEETS.map((t) => ({
+      ...t,
+      is_bookmarked: this.demoBookmarks.has(t.tweet_id),
+    }));
+    if (options.bookmarkedOnly) {
+      result = result.filter((t) => t.is_bookmarked);
+    }
     if (options.user) {
       result = result.filter(
         (t) => t.author_username.toLowerCase() === options.user?.toLowerCase()
@@ -434,6 +453,26 @@ class ApiService {
       failed: [],
       downloadedImagesCount: request.tweetIds.length,
       downloadedVideosCount: 0,
+    };
+  }
+
+  async setTweetsBookmark(tweetIds: string[], bookmarked: boolean): Promise<BookmarkUpdateResult> {
+    if (this.hasNativeApi() && window.xtractAPI.setTweetsBookmark) {
+      return window.xtractAPI.setTweetsBookmark(tweetIds, bookmarked);
+    }
+    let updatedCount = 0;
+    const now = new Date().toISOString();
+    for (const id of tweetIds) {
+      if (bookmarked) {
+        this.demoBookmarks.set(id, now);
+      } else {
+        this.demoBookmarks.delete(id);
+      }
+      updatedCount++;
+    }
+    return {
+      updatedCount,
+      bookmarkedCount: this.demoBookmarks.size,
     };
   }
 

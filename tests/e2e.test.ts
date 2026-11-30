@@ -2,9 +2,13 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
+import os from 'node:os';
 import { Storage } from '../src/main/storage/index.js';
 
-function runCli(args: string[]): Promise<{ stdout: string; stderr: string; exitCode: number }> {
+function runCli(
+  args: string[],
+  extraEnv?: Record<string, string>
+): Promise<{ stdout: string; stderr: string; exitCode: number }> {
   return new Promise((resolve) => {
     const entry = path.resolve('src/main/index.ts');
     // Windows 上 pnpm 是 .cmd 脚本，execFile 直接调用会被拒（Node 禁止无 shell 执行 .cmd），
@@ -15,7 +19,7 @@ function runCli(args: string[]): Promise<{ stdout: string; stderr: string; exitC
       isWin ? ['/c', 'pnpm', 'exec', 'tsx', entry, '--', ...args] : ['exec', 'tsx', entry, '--', ...args],
       {
         cwd: process.cwd(),
-        env: { ...process.env, NODE_ENV: 'test' },
+        env: { ...process.env, NODE_ENV: 'test', ...(extraEnv || {}) },
       },
       (error, stdout, stderr) => {
         resolve({
@@ -73,6 +77,7 @@ describe('End-to-End (E2E) CLI & Pipeline Integration', () => {
     expect(stdout).toContain('--provider');
     expect(stdout).toContain('--content-types');
     expect(stdout).toContain('--download-videos');
+    expect(stdout).toContain('--bookmarked');
   }, 15000);
 
   it('E2E: --list --json returns pure valid JSON array from SQLite', async () => {
@@ -138,6 +143,53 @@ describe('End-to-End (E2E) CLI & Pipeline Integration', () => {
     expect(exitCode).toBe(0);
     const parsed = JSON.parse(stdout.trim());
     expect(parsed).toHaveProperty('matchedCount', 0);
+  }, 15000);
+
+  it('UT-5 E2E: --list --bookmarked --json returns only bookmarked tweets sorted by bookmarked_at', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'xtract_cli_bm_'));
+    try {
+      const storage = new Storage(path.join(tmpRoot, 'data', 'tweets.db'));
+      storage.saveTweets([
+        {
+          tweet_id: 'cli_bm_1',
+          text: 'Bookmarked article 1',
+          author_id: 'u1',
+          author_name: 'Author One',
+          author_username: 'author_one',
+          created_at: '2026-11-29T10:00:00Z',
+          like_count: 50,
+          retweet_count: 5,
+          reply_count: 1,
+          is_article: true,
+        },
+        {
+          tweet_id: 'cli_bm_2',
+          text: 'Unbookmarked article 2',
+          author_id: 'u2',
+          author_name: 'Author Two',
+          author_username: 'author_two',
+          created_at: '2026-11-30T10:00:00Z',
+          like_count: 500,
+          retweet_count: 50,
+          reply_count: 10,
+          is_article: true,
+        },
+      ]);
+      storage.setTweetBookmarked('cli_bm_1', true);
+      storage.close();
+
+      const { stdout, exitCode } = await runCli(['--list', '--bookmarked', '--json'], {
+        XTRACT_STORAGE_ROOT: tmpRoot,
+      });
+      expect(exitCode).toBe(0);
+      const parsed = JSON.parse(stdout.trim());
+      expect(Array.isArray(parsed)).toBe(true);
+      expect(parsed.length).toBe(1);
+      expect(parsed[0].tweet_id).toBe('cli_bm_1');
+      expect(parsed[0].is_bookmarked).toBe(true);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
   }, 15000);
 });
 

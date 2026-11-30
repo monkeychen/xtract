@@ -432,6 +432,87 @@ body {
   margin-bottom: 5px;
 }
 
+/* 收藏入口与列表/详情星标样式 (v0.1.6) */
+.btn-bookmarks {
+  gap: 5px;
+}
+
+.btn-bookmarks-star {
+  color: var(--amber);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.btn-bookmarks.active {
+  background: var(--amber-wash);
+  border-color: var(--amber);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.bookmark-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: var(--amber-wash);
+  color: var(--amber);
+}
+
+.btn-bookmarks.active .bookmark-count-badge {
+  background: var(--amber);
+  color: var(--paper-raised);
+}
+
+.btn-star-active {
+  background: var(--amber-wash);
+  border-color: rgba(154, 107, 30, 0.35);
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.btn-star-active:hover {
+  background: #ecdcb8;
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.tweet-bookmark-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  margin-left: 2px;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--ink-faint);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.14s ease, color 0.14s ease, transform 0.12s ease;
+  flex-shrink: 0;
+}
+
+.feed-item:hover .tweet-bookmark-btn,
+.tweet-bookmark-btn:focus-visible,
+.tweet-bookmark-btn.bookmarked {
+  opacity: 1;
+}
+
+.tweet-bookmark-btn:hover {
+  color: var(--amber);
+  transform: scale(1.12);
+}
+
+.tweet-bookmark-btn.bookmarked {
+  color: var(--amber);
+}
+
 .feed-item .stamp-avatar {
   width: 22px;
   height: 22px;

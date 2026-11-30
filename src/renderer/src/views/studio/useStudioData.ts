@@ -17,21 +17,30 @@ import {
 export interface UseStudioDataOptions {
   initialSearchQuery?: string;
   jumpAction?: StudioJumpAction | null;
+  isBookmarksView?: boolean;
+  onExitBookmarksView?: () => void;
+  onBookmarkedCountChange?: (count: number) => void;
 }
 
 /**
  * 工作台的全部状态与业务编排。
  *
- * 把 29 个 useState、7 个 useEffect 与全部 handler 收敛到单一 hook 中，
+ * 把状态、副作用与全部 handler 收敛到单一 hook 中，
  * 使 StudioView 只承担布局职责。抽出的纯函数见 logic.ts。
  */
-export function useStudioData({ initialSearchQuery = '', jumpAction }: UseStudioDataOptions) {
+export function useStudioData({
+  initialSearchQuery = '',
+  jumpAction,
+  isBookmarksView = false,
+  onExitBookmarksView,
+  onBookmarkedCountChange,
+}: UseStudioDataOptions) {
   const initialSource: DataSource = (jumpAction?.query || initialSearchQuery)
     ? (jumpAction?.query || initialSearchQuery).startsWith('@')
       ? 'user'
       : 'search'
     : 'following';
-  const [dataSource, setDataSource] = useState<DataSource>(initialSource);
+  const [dataSource, setDataSource] = useState<DataSource>(isBookmarksView ? 'bookmarks' : initialSource);
   const [crawlLimit, setCrawlLimit] = useState<number>(20);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
 
@@ -109,6 +118,10 @@ export function useStudioData({ initialSearchQuery = '', jumpAction }: UseStudio
 
   // Active Tweet Ref to guard against asynchronous detail race conditions (§3)
   const activeTweetIdRef = useRef<string | null>(null);
+  // Bookmarks view transition & regular sort memory (v0.1.6)
+  const lastNormalSourceRef = useRef<DataSource>(initialSource);
+  const regularSortByRef = useRef<TweetSortBy>(sortBy === 'bookmarked_at' ? 'created_at' : sortBy);
+  const prevBookmarksViewRef = useRef<boolean>(isBookmarksView);
 
   // Live Crawl Progress State
   const [crawlProgress, setCrawlProgress] = useState<CrawlProgress | null>(null);
@@ -117,6 +130,19 @@ export function useStudioData({ initialSearchQuery = '', jumpAction }: UseStudio
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
   };
+
+  const refreshBookmarkedCount = async () => {
+    try {
+      const count = await api.countTweets({ bookmarkedOnly: true });
+      onBookmarkedCountChange?.(count);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    refreshBookmarkedCount();
+  }, []);
 
   // Load user lists from local/online
   const loadUserLists = async () => {
@@ -228,7 +254,7 @@ export function useStudioData({ initialSearchQuery = '', jumpAction }: UseStudio
   ) => {
     setIsLoading(true);
     try {
-      const { sourceType, query: q, user: u, listId: lId } = buildQueryOptions(source, {
+      const { sourceType, bookmarkedOnly, query: q, user: u, listId: lId } = buildQueryOptions(source, {
         streamFilter,
         searchQuery,
         userHandle,
@@ -248,6 +274,7 @@ export function useStudioData({ initialSearchQuery = '', jumpAction }: UseStudio
           offset,
           minLikes,
           sourceType,
+          bookmarkedOnly,
           contentType: effectiveContentType,
           query: q,
           user: u,
@@ -257,6 +284,7 @@ export function useStudioData({ initialSearchQuery = '', jumpAction }: UseStudio
         api.countTweets({
           minLikes,
           sourceType,
+          bookmarkedOnly,
           contentType: effectiveContentType,
           query: q,
           user: u,
@@ -288,8 +316,62 @@ export function useStudioData({ initialSearchQuery = '', jumpAction }: UseStudio
     }
   };
 
+  // 响应 Masthead「★ 收藏」开关：进入/退出独立收藏视图（自动切换与恢复排序方式）
+  useEffect(() => {
+    if (prevBookmarksViewRef.current === isBookmarksView) return;
+    prevBookmarksViewRef.current = isBookmarksView;
+
+    if (isBookmarksView) {
+      if (dataSource !== 'bookmarks') {
+        lastNormalSourceRef.current = dataSource;
+      }
+      if (sortBy !== 'bookmarked_at') {
+        regularSortByRef.current = sortBy;
+      }
+      setDataSource('bookmarks');
+      setSortBy('bookmarked_at');
+      setStreamFilter('');
+      setCheckedIds(new Set());
+      setDeleteConfirmOpen(false);
+      setBatchDeleteConfirmOpen(false);
+      setBatchExportDialogOpen(false);
+      setPreviewImage(null);
+      loadLocalTweets(50, 'bookmarks', false, '', undefined, undefined, 'bookmarked_at');
+    } else if (dataSource === 'bookmarks') {
+      const targetSource = lastNormalSourceRef.current || 'following';
+      const restoredSort = regularSortByRef.current || 'created_at';
+      setDataSource(targetSource);
+      setSortBy(restoredSort);
+      setStreamFilter('');
+      setCheckedIds(new Set());
+      setDeleteConfirmOpen(false);
+      setBatchDeleteConfirmOpen(false);
+      setBatchExportDialogOpen(false);
+      setPreviewImage(null);
+      if (targetSource === 'user') {
+        loadLocalTweets(50, 'user', false, undefined, userHandle, undefined, restoredSort);
+      } else if (targetSource === 'search') {
+        loadLocalTweets(50, 'search', false, searchQuery, undefined, undefined, restoredSort);
+      } else if (targetSource === 'lists') {
+        const currentListId = selectedList === 'custom' ? customListId : selectedList;
+        loadLocalTweets(50, 'lists', false, undefined, undefined, currentListId, restoredSort);
+      } else {
+        loadLocalTweets(50, targetSource, false, '', undefined, undefined, restoredSort);
+      }
+    }
+  }, [isBookmarksView]);
+
   // 即时切换数据源并加载对应数据 (§2.1)
   const handleSwitchDataSource = (newSource: DataSource) => {
+    const leavingBookmarks = dataSource === 'bookmarks' && newSource !== 'bookmarks';
+    const effectiveSort = leavingBookmarks ? (regularSortByRef.current || 'created_at') : sortBy;
+    if (newSource !== 'bookmarks') {
+      lastNormalSourceRef.current = newSource;
+    }
+    if (leavingBookmarks) {
+      setSortBy(effectiveSort);
+      onExitBookmarksView?.();
+    }
     setDataSource(newSource);
     setStreamFilter('');
     setCheckedIds(new Set());
@@ -300,16 +382,18 @@ export function useStudioData({ initialSearchQuery = '', jumpAction }: UseStudio
     setBatchExportDialogOpen(false);
     setPreviewImage(null);
     if (newSource === 'user') {
-      loadLocalTweets(50, 'user', false, undefined, userHandle);
+      loadLocalTweets(50, 'user', false, undefined, userHandle, undefined, effectiveSort);
     } else if (newSource === 'search') {
-      loadLocalTweets(50, 'search', false, searchQuery);
+      loadLocalTweets(50, 'search', false, searchQuery, undefined, undefined, effectiveSort);
     } else if (newSource === 'following') {
-      loadLocalTweets(50, 'following', false);
+      loadLocalTweets(50, 'following', false, '', undefined, undefined, effectiveSort);
     } else if (newSource === 'recommended') {
-      loadLocalTweets(50, 'recommended', false);
+      loadLocalTweets(50, 'recommended', false, '', undefined, undefined, effectiveSort);
+    } else if (newSource === 'bookmarks') {
+      loadLocalTweets(50, 'bookmarks', false, '', undefined, undefined, 'bookmarked_at');
     } else {
       const currentListId = selectedList === 'custom' ? customListId : selectedList;
-      loadLocalTweets(50, 'lists', false, undefined, undefined, currentListId);
+      loadLocalTweets(50, 'lists', false, undefined, undefined, currentListId, effectiveSort);
     }
   };
 
@@ -334,11 +418,16 @@ export function useStudioData({ initialSearchQuery = '', jumpAction }: UseStudio
     }, 250);
   };
 
-  // 关注流 / 推荐流实时过滤输入框联动后端 SQLite 全量查询
+  // 关注流 / 推荐流 / 收藏视图实时过滤输入框联动后端 SQLite 全量查询
   const streamFilterDebounceRef = useRef<any>(null);
   const handleStreamFilterChange = (val: string) => {
     setStreamFilter(val);
-    const activeStreamSource: DataSource = dataSource === 'recommended' ? 'recommended' : 'following';
+    const activeStreamSource: DataSource =
+      dataSource === 'bookmarks'
+        ? 'bookmarks'
+        : dataSource === 'recommended'
+        ? 'recommended'
+        : 'following';
     if (streamFilterDebounceRef.current) clearTimeout(streamFilterDebounceRef.current);
     streamFilterDebounceRef.current = setTimeout(() => {
       loadLocalTweets(50, activeStreamSource, false, val);
@@ -347,10 +436,13 @@ export function useStudioData({ initialSearchQuery = '', jumpAction }: UseStudio
 
   const handleSortByChange = (nextSort: TweetSortBy) => {
     setSortBy(nextSort);
-    try {
-      window.localStorage.setItem('xtract:studio:sortBy', nextSort);
-    } catch {
-      // ignore
+    if (nextSort !== 'bookmarked_at') {
+      regularSortByRef.current = nextSort;
+      try {
+        window.localStorage.setItem('xtract:studio:sortBy', nextSort);
+      } catch {
+        // ignore
+      }
     }
     loadLocalTweets(50, dataSource, false, undefined, undefined, undefined, nextSort);
   };
@@ -656,6 +748,7 @@ export function useStudioData({ initialSearchQuery = '', jumpAction }: UseStudio
         setExportPath(null);
       }
       setDeleteConfirmOpen(false);
+      refreshBookmarkedCount();
     } catch (err: any) {
       showToast(`删除失败: ${err?.message || String(err)}`);
     }
@@ -678,8 +771,96 @@ export function useStudioData({ initialSearchQuery = '', jumpAction }: UseStudio
         setSelectedTweet(null);
         setExportPath(null);
       }
+      refreshBookmarkedCount();
     } catch (err: any) {
       showToast(`批量删除失败: ${err?.message || String(err)}`);
+    }
+  };
+
+  const handleToggleBookmark = async (tweet: Tweet) => {
+    const nextBookmarked = !tweet.is_bookmarked;
+    try {
+      const res = await api.setTweetsBookmark([tweet.tweet_id], nextBookmarked);
+      onBookmarkedCountChange?.(res.bookmarkedCount);
+      const nowIso = nextBookmarked ? new Date().toISOString() : undefined;
+
+      if (dataSource === 'bookmarks' && !nextBookmarked) {
+        const nextList = tweets.filter((t) => t.tweet_id !== tweet.tweet_id);
+        setTweets(nextList);
+        setTotalDbCount((prev) => Math.max(0, prev - 1));
+        setCheckedIds((prev) => {
+          if (!prev.has(tweet.tweet_id)) return prev;
+          const next = new Set(prev);
+          next.delete(tweet.tweet_id);
+          return next;
+        });
+        if (selectedTweet?.tweet_id === tweet.tweet_id) {
+          if (nextList.length > 0) {
+            handleSelectTweet(nextList[0]);
+          } else {
+            setSelectedTweet(null);
+            setExportPath(null);
+          }
+        }
+      } else {
+        setTweets((prev) =>
+          prev.map((t) =>
+            t.tweet_id === tweet.tweet_id
+              ? { ...t, is_bookmarked: nextBookmarked, bookmarked_at: nowIso }
+              : t
+          )
+        );
+        if (selectedTweet?.tweet_id === tweet.tweet_id) {
+          setSelectedTweet((prev) =>
+            prev ? { ...prev, is_bookmarked: nextBookmarked, bookmarked_at: nowIso } : prev
+          );
+        }
+      }
+      showToast(nextBookmarked ? '★ 已加入收藏' : '已取消收藏');
+    } catch (err: any) {
+      showToast(`更新收藏失败: ${err?.message || String(err)}`);
+    }
+  };
+
+  const handleBatchBookmark = async (bookmarked: boolean) => {
+    const ids = Array.from(checkedIds);
+    if (ids.length === 0) return;
+    try {
+      const res = await api.setTweetsBookmark(ids, bookmarked);
+      onBookmarkedCountChange?.(res.bookmarkedCount);
+      const nowIso = bookmarked ? new Date().toISOString() : undefined;
+
+      if (dataSource === 'bookmarks' && !bookmarked) {
+        const nextList = tweets.filter((t) => !checkedIds.has(t.tweet_id));
+        setTweets(nextList);
+        setTotalDbCount((prev) => Math.max(0, prev - ids.length));
+        setCheckedIds(new Set());
+        if (selectedTweet && checkedIds.has(selectedTweet.tweet_id)) {
+          if (nextList.length > 0) {
+            handleSelectTweet(nextList[0]);
+          } else {
+            setSelectedTweet(null);
+            setExportPath(null);
+          }
+        }
+      } else {
+        setTweets((prev) =>
+          prev.map((t) =>
+            checkedIds.has(t.tweet_id)
+              ? { ...t, is_bookmarked: bookmarked, bookmarked_at: nowIso }
+              : t
+          )
+        );
+        if (selectedTweet && checkedIds.has(selectedTweet.tweet_id)) {
+          setSelectedTweet((prev) =>
+            prev ? { ...prev, is_bookmarked: bookmarked, bookmarked_at: nowIso } : prev
+          );
+        }
+        setCheckedIds(new Set());
+      }
+      showToast(bookmarked ? `★ 已批量收藏 ${res.updatedCount} 篇文章` : `已取消收藏 ${res.updatedCount} 篇文章`);
+    } catch (err: any) {
+      showToast(`批量更新收藏失败: ${err?.message || String(err)}`);
     }
   };
 
@@ -838,21 +1019,25 @@ export function useStudioData({ initialSearchQuery = '', jumpAction }: UseStudio
     checkedIds
   );
 
+  const bookmarkedSelectedCount = tweets.filter(
+    (t) => checkedIds.has(t.tweet_id) && Boolean(t.is_bookmarked)
+  ).length;
+
   // 详情栏的专栏/长推文判定（未选中推文时为 null，JSX 内以可选链消费）
   return {
     dataSource, crawlLimit, openMenu, searchQuery, userHandle, userLists, selectedList,
     customListId, isSyncingLists, streamFilter, minLikes, sortBy, contentTypeFilter, totalDbCount, tweets, selectedTweet,
     exportPath, isDetailLoading, checkedIds, isLoading, deleteConfirmOpen, batchDeleteConfirmOpen,
     batchExportDialogOpen, exportMode, exportTargetDir, autoDownloadVideos, isExporting, exportProgress,
-    previewImage, setPreviewImage, toastMessage, crawlProgress,
+    previewImage, setPreviewImage, toastMessage, crawlProgress, bookmarkedSelectedCount,
     setCrawlLimit, setMinLikes, handleSortByChange, handleContentTypeFilterChange, setOpenMenu, setSelectedList, setCustomListId,
     setDeleteConfirmOpen, setBatchDeleteConfirmOpen, setBatchExportDialogOpen, setCheckedIds,
     filteredTweets, allChecked,
     showToast, loadUserLists, handleSyncOnlineLists, loadLocalTweets, handleSwitchDataSource,
     handleSearchChange, handleUserChange, handleStreamFilterChange, handleSelectTweet,
     handleCrawl, handleLoadMore, toggleCheck, handleToggleSelectAll, handleDeleteSingle,
-    handleBatchDelete, handleOpenBatchExportDialog, handleExportModeChange, handleSelectExportDir,
-    handleConfirmBatchExport, handleRevealInFinder, handleOpenInX,
-    handleForceRefreshTweet,
+    handleBatchDelete, handleToggleBookmark, handleBatchBookmark, handleOpenBatchExportDialog,
+    handleExportModeChange, handleSelectExportDir, handleConfirmBatchExport, handleRevealInFinder,
+    handleOpenInX, handleForceRefreshTweet,
   };
 }

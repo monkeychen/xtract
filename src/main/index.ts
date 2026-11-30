@@ -81,6 +81,7 @@ if (isCLI) {
     .option('--user <username>', '指定博主用户名进行针对性抓取或本地检索')
     .option('--x-list <listId>', '指定 X 列表 ID 或 URL，抓取该列表的最新推文')
     .option('--list [limit]', '查看已抓取推文列表 (默认 20 条)')
+    .option('--bookmarked', '仅列出已收藏的推文（搭配 --list 使用）')
     .option('--view <tweetId>', '查看指定 ID 或 URL 的推文全文详情，并默认导出为独立 Markdown 文档')
     .option('--no-export-md', '查看单篇推文时关闭自动导出 Markdown')
     .option('--download-videos', '查看或导出推文时，将推文及专栏内嵌推文中的视频流式下载至 Page Bundle videos/ 目录')
@@ -183,17 +184,31 @@ if (isCLI) {
       // 3. List stored tweets
       if (options.list !== undefined) {
         const listLimit = typeof options.list === 'string' ? parseInt(options.list, 10) : limit;
-        const tweets = options.user
-          ? storage.getTweetsByUser(options.user, { limit: listLimit, minLikes, minRetweets })
-          : storage.getRecentTweets({ limit: listLimit, minLikes, minRetweets });
+        const bookmarkedOnly = Boolean(options.bookmarked);
+        const tweets = storage.queryTweets({
+          limit: listLimit,
+          minLikes,
+          minRetweets,
+          user: options.user || undefined,
+          bookmarkedOnly: bookmarkedOnly || undefined,
+          sortBy: bookmarkedOnly ? 'bookmarked_at' : 'created_at',
+        });
 
         if (isJson) {
           process.stdout.write(JSON.stringify(tweets, null, 2) + '\n');
         } else {
           if (tweets.length === 0) {
-            process.stdout.write('⚠️ 数据库中暂无符合条件的推文。\n');
+            process.stdout.write(
+              bookmarkedOnly ? '⚠️ 数据库中暂无已收藏的推文。\n' : '⚠️ 数据库中暂无符合条件的推文。\n'
+            );
           } else {
-            const title = options.user ? `博主 @${options.user} 推文` : '推文列表';
+            const title = bookmarkedOnly
+              ? options.user
+                ? `已收藏 · 博主 @${options.user} 推文`
+                : '已收藏推文列表'
+              : options.user
+              ? `博主 @${options.user} 推文`
+              : '推文列表';
             process.stdout.write(formatTweetTable(tweets, title, cmdHint) + '\n');
           }
         }

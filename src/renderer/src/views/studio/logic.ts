@@ -9,7 +9,7 @@ import type { StreamEvent } from '../../../../preload/index.js';
  * 本文件不得引入任何 React 依赖或浏览器 API。
  */
 
-export type DataSource = 'following' | 'recommended' | 'search' | 'user' | 'lists';
+export type DataSource = 'following' | 'recommended' | 'search' | 'user' | 'lists' | 'bookmarks';
 
 export interface BuildQueryParams {
   streamFilter: string;
@@ -31,13 +31,24 @@ export interface BuildQueryParams {
 export function buildQueryOptions(
   source: DataSource,
   params: BuildQueryParams
-): { sourceType: TweetQueryOptions['sourceType']; query?: string; user?: string; listId?: string } {
+): {
+  sourceType: TweetQueryOptions['sourceType'];
+  query?: string;
+  user?: string;
+  listId?: string;
+  bookmarkedOnly?: boolean;
+} {
   let sourceType: TweetQueryOptions['sourceType'];
   let q: string | undefined = undefined;
   let u: string | undefined = undefined;
   let lId: string | undefined = undefined;
+  let bookmarkedOnly: boolean | undefined = undefined;
 
-  if (source === 'user') {
+  if (source === 'bookmarks') {
+    sourceType = 'all';
+    bookmarkedOnly = true;
+    q = (params.queryParam !== undefined ? params.queryParam : params.streamFilter).trim() || undefined;
+  } else if (source === 'user') {
     u = (params.userParam !== undefined ? params.userParam : params.userHandle).trim().replace(/^@/, '') || undefined;
     sourceType = u ? 'user' : 'all';
   } else if (source === 'search') {
@@ -61,7 +72,9 @@ export function buildQueryOptions(
     q = (params.queryParam !== undefined ? params.queryParam : params.streamFilter).trim() || undefined;
   }
 
-  return { sourceType, query: q, user: u, listId: lId };
+  return bookmarkedOnly
+    ? { sourceType, bookmarkedOnly, query: q, user: u, listId: lId }
+    : { sourceType, query: q, user: u, listId: lId };
 }
 
 export function isVideoUrl(url?: string): boolean {

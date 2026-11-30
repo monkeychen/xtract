@@ -26,6 +26,7 @@ export const IPC_CHANNELS = {
   TWEETS_DELETE: 'tweets:delete',
   TWEETS_EXPORT: 'tweets:export',
   TWEETS_BATCH_EXPORT: 'tweets:batch-export',
+  TWEETS_SET_BOOKMARK: 'tweets:set-bookmark',
 
   AUTH_IMPORT_FROM_BROWSER: 'auth:import-from-browser',
 
