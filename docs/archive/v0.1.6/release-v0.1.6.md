@@ -3,7 +3,7 @@ doc: release
 product: v0.1.6
 milestone: -
 date: 2026-11-30
-status: reviewing
+status: approved
 ---
 
 # Xtract v0.1.6 发版说明
@@ -46,17 +46,16 @@ status: reviewing
 
 ## 4. 验收汇总
 
-详见 [spec-v0.1.6-m1.md §8 验收记录](../spec/spec-v0.1.6-m1.md#8-验收记录)：
+详见 [spec-v0.1.6-m1.md §8 验收记录](spec-v0.1.6-m1.md#8-验收记录)：
 - `pnpm lint` / `tsc --noEmit` / `pnpm build`：✅ 0 Error
 - `pnpm test`：✅ **29/29 测试文件、382/382 用例通过**（含 **26/26 GUI E2E Flow**）
 - `pnpm pack:dir && pnpm smoke`：✅ 自动清理历史 `release/` 后打包，Smoke **4/4 通过**（`--version` 输出 `0.1.6`）
 
 ### 交付检查单
 - [x] 全量自动化测试通过（单元 + 集成 + E2E，含回归）
-- [x] PRD / Spec / Prototype 经人类评审通过（`status: approved`）
-- [ ] Release 文档经人类评审通过（当前 `status: reviewing`，待审批）
-- [ ] git 打本地 tag `v0.1.6`（待审批后执行）
-- [ ] 本版全部文档（PRD / spec / prototype / release）整组归档至 `docs/archive/v0.1.6/`（待审批后执行）
+- [x] PRD / Spec / Prototype / Release 经人类评审通过（`status: approved`）
+- [x] git 打本地 tag `v0.1.6`（待推送触发双平台发版）
+- [x] 本版全部文档（PRD / spec / prototype / release）整组归档至 `docs/archive/v0.1.6/`
 
 ---
 

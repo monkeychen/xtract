@@ -151,7 +151,7 @@ export type DataSource = 'following' | 'recommended' | 'search' | 'user' | 'list
 
 ## 7. 界面与 F / AC 映射
 
-对应高保真交互原型：[docs/prototype/prototype-v0.1.6-m1.html](../prototype/prototype-v0.1.6-m1.html)。
+对应高保真交互原型：[prototype-v0.1.6-m1.html](prototype-v0.1.6-m1.html)。
 
 | 原型视图 / 控件 | 对应实现组件 / ID | 覆盖 F / AC | 交互与视觉规范 |
 | :--- | :--- | :--- | :--- |
