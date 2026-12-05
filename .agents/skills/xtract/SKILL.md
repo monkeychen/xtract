@@ -1,168 +1,206 @@
 ---
 name: xtract
 description: |
-  Xtract（X / Twitter 高信噪比情报雷达与结构化研报系统）的 CLI 使用与 Agent 自动化调用指南。
-  支持单推深度抓取（长文展开、连帖 Thread 合并、追评提取、图片本地化 Page Bundle 导出）、
-  定向博主时间线追踪、全网关键词与高级语法检索、全网热门趋势榜单与 AI 深度研报生成、
-  本地推文库检索、按 ID 批量归档与级联清理——面向 Agent 自动化管道设计，stdout 输出纯 JSON。
-  当用户要「抓取/分析这条推文」「总结推特热点/热搜」「调研 Twitter 上的某个话题」「追踪某博主最新动态」
-  「按关键词搜索推特高质内容」「查看本地已抓取的推特库」「批量导出推文 Markdown」「清理本地推文」时使用。
-  排障与配置：用户数据目录在 `~/Documents/Xtract/`（含 SQLite 数据库、Page Bundle 文章与早报），凭据配置在 `config.env`。
+  Xtract（X / Twitter 高信噪比情报雷达与结构化研报系统，v0.1.6+）的 CLI 使用与 Agent 自动化调用指南。
+  支持单推深度抓取（长推/X Article 万字专栏展开、连帖合并、作者追评、图文与视频本地化 Page Bundle 导出）、
+  五维信息流采集（关注流 Following / 推荐流 For You / 定向博主 / X List / 全网高级语法搜索）、
+  全网热门趋势榜单、离线每日早报与 AI 深度研报（7 大模型双轨认证）、
+  本地推文库检索与收藏筛选（--bookmarked）、批量归档导出与级联清理——面向 Agent 自动化管道设计，stdout 输出纯 JSON。
+  当用户要「抓取/分析/总结这条推文」「下载推文里的视频」「看看推特热搜/科技趋势」「生成推特早报或趋势研报」
+  「调研 Twitter 上的某个话题」「追踪某博主或 X 列表最新动态」「按关键词搜索推特高赞内容」
+  「查看本地已抓取或已收藏的推文」「批量导出推文 Markdown」「清理本地推文或过期短推」时使用。
+  排障与配置：用户数据目录默认在 `~/Documents/Xtract/`（含 SQLite 数据库、Page Bundle 文章与研报），凭据配置在 `config.env`。
 ---
 
 # Xtract 使用指南（Agent 版）
 
-Xtract 是 GUI + Headless CLI 同一二进制双模运行的桌面应用：无参启动呼出 GUI 情报工作台，带参命中命令行白名单时直接进入 Headless CLI。
+Xtract 是 GUI + Headless CLI 同一二进制双模运行的桌面应用：无参启动呼出 GUI 情报工作台，带参启动即进入 Headless CLI。
 
-## 0. CLI 通信契约
+## 0. CLI 通信契约与数据目录
 
-* **输出隔离**：必须附加 `--json` 参数。**stdout 输出纯 JSON 数据**，**stderr 输出诊断与进度日志**。
+* **输出隔离**：自动化调用**必须附加 `--json`**。
+  * **stdout**：纯 JSON 数据（不含 ANSI 颜色或表格）；
+  * **stderr**：进度日志、诊断提示与 `dotenv` 加载信息。脚本解析 JSON 时务必只读取 stdout（或重定向 `2>/dev/null` 隔离 stderr）。
+* **错误格式**：发生异常时退出码为 `1`，stdout 输出 `{"status":"error","error":"<错误详情>"}`（参数错误由 Commander 输出至 stderr 并以退出码 `1` 退出）。
 * **退出码规范**：
-  * `0`：成功执行完成。
-  * `1`：业务或网络失败（如未登录、单推抓取失败、速率限制）。
-  * `2`：命令行参数解析错误。
-* **数据目录**：默认所有数据、数据库、导出的文章与研报均存储在 `~/Documents/Xtract/`：
-  * `data/tweets.db`：推文本地 SQLite 数据库；
-  * `articles/{author}/{tweet_id}/index.md`：自包含 Page Bundle 单推归档（配图下载至同级 `images/`）；
-  * `reports/`：AI 自动提炼的每日早报与全网趋势深度研报；
-  * `config.env`：本地持久化配置（大模型端点 API Key、代理设置等）。
+  * `0`：执行成功（`--export-ids` 部分成功时亦为 `0`，详见返回中的 `failed` 数组）；
+  * `1`：参数错误、认证失效、网络/抓取失败或批量任务全部失败。
+* **数据目录**：默认统一存储在 `~/Documents/Xtract/`（可通过环境变量 `XTRACT_STORAGE_ROOT` 自定义，开发态与安装版共享）：
+  * `data/tweets.db`：SQLite 主库（按 `tweet_id` 去重，含 `is_bookmarked` / `bookmarked_at` 收藏字段）；
+  * `articles/{author}/{tweet_id}/`：自包含 Page Bundle 归档（`index.md` + `images/` + 按需下载的 `videos/`）；
+  * `reports/`：每日早报（`YYYY-MM-DD.md`）与全网趋势研报（`trends_YYYY-MM-DD.md`）；
+  * `config.env`：持久化配置（代理、模型 API Key、默认抓取内容类型、自动下载视频偏好等）。
 
 ---
 
 ## 1. 运行时入口自适应探测
 
-在执行任何命令前，Agent 应按以下优先级探测当前可用的可执行命令（赋值给变量 `XT`）：
+在执行命令前，先定义兼容 **bash 与 zsh** 的包装函数 `xt`（避免把含空格的 `pnpm dev:cli --` 放进普通变量导致 zsh 不拆词报错）：
 
 ```bash
-# 探测优先级：系统 PATH 软链/shim ➔ macOS App 安装路径 ➔ 源码开发态
-if command -v xtract >/dev/null 2>&1; then
-  XT="xtract"
-elif [ -f "/Applications/Xtract.app/Contents/MacOS/Xtract" ]; then
-  XT="/Applications/Xtract.app/Contents/MacOS/Xtract"
-else
-  # 源码工程根目录下开发态运行
-  XT="pnpm dev:cli --"
-fi
-```
-
-探测完成后，所有命令通过 `$XT <options> --json` 形式发起。
-
----
-
-## 2. 核心能力与场景速查
-
-| 任务场景 | 推荐命令 | 说明 |
-| :--- | :--- | :--- |
-| **凭证状态自检** | `$XT --check-auth --json` | 检查 X 登录态是否有效，抓取网络数据前先自检 |
-| **拉取关注流 (Following)** | `$XT --fetch-only --limit 20 [--all-tweets] --json` | 严格仅抓已关注账号（`HomeLatestTimeline*`），默认按 `FETCH_CONTENT_TYPES` 过滤 |
-| **拉取推荐流 (For You)** | `$XT --recommended --limit 20 [--all-tweets] --json` | 抓取 X「为你推荐」时间线并独立入库（`source_type = 'recommended'`） |
-| **单推深度抓取/阅读** | `$XT --view <URL\|ID> [--download-videos] --json` | 纯 HTTP SSR 秒级抓取长文/专栏/内嵌推文，默认导出 Page Bundle Markdown，加 `--download-videos` 同步下载 MP4 |
-| **抓取单推含作者追评** | `$XT --view <URL\|ID> --author-replies --json` | 深度展开作者在评论区追加的补充长推串 |
-| **单推不导出 Markdown** | `$XT --view <URL\|ID> --no-export-md --json` | 仅获取推文结构化 JSON，不下载图片与写磁盘 |
-| **定向博主追踪** | `$XT --user <handle> --limit 20 [--all-tweets] --json` | 抓取指定博主主页最新推文（支持 20/50/100） |
-| **定向 X 列表抓取** | `$XT --x-list <listId\|URL> --limit 20 [--all-tweets] --json` | 抓取指定 X List 推文池 |
-| **全网实时搜索** | `$XT --search "<query>" --search-type live --min-likes 50 [--all-tweets] --json` | 搜索最新高信噪比推文，建议搭配 `--min-likes` 过滤 |
-| **全网热门趋势榜** | `$XT --trends --category tech --top 10 --json` | 抓取指定分类（tech/all/business 等）热点话题榜单 |
-| **AI 趋势深度研报** | `$XT --trends-digest --hours 24 --top 10 --json` | 自动挖掘热点代表性讨论并调用大模型生成研报 |
-| **检索本地推文库** | `$XT --list 20 [--min-likes 50] [--user <handle>] --json` | 离线查看本地 SQLite 已抓取的推文列表 |
-| **批量导出推文归档** | `$XT --export-ids <ID1> <ID2>... [--download-videos] --json` | 批量将推文导出为独立的 Page Bundle 目录结构 |
-| **级联删除演练预览** | `$XT --delete <ID1> <ID2>... --dry-run --json` | 安全预览拟从 SQLite 和磁盘清理的文件与目录 |
-| **级联物理删除** | `$XT --delete <ID1> <ID2>... -y --json` | 永久物理删除数据库记录及对应 Page Bundle 文件 |
-
----
-
-## 3. 典型任务工作流
-
-### 3.1 深度阅读并解析单篇推文
-
-当用户提供一个推文链接（例如 `https://x.com/username/status/1234567890`）并要求分析时：
-
-```bash
-$XT --view "https://x.com/username/status/1234567890" --author-replies --json
-```
-
-**stdout 返回结构**：
-```json
-{
-  "tweet": {
-    "tweet_id": "1234567890",
-    "text": "完整展开的正文、长推文或 X Article 万字专栏 Markdown...",
-    "author_name": "博主昵称",
-    "author_username": "username",
-    "created_at": "2026-10-14T01:23:45.000Z",
-    "like_count": 1280,
-    "retweet_count": 340,
-    "reply_count": 56,
-    "view_count": 45000,
-    "is_article": true,
-    "is_note_tweet": false,
-    "media_urls": ["https://pbs.twimg.com/media/...jpg"],
-    "video_url": "https://video.twimg.com/..."
-  },
-  "exportedMarkdown": "/Users/xxx/Documents/Xtract/articles/username/1234567890/index.md",
-  "downloadedVideos": []
+xt() {
+  if command -v xtract >/dev/null 2>&1; then
+    xtract "$@"
+  elif [ -x "$HOME/bin/xtract" ]; then
+    "$HOME/bin/xtract" "$@"
+  elif [ -x "/Applications/Xtract.app/Contents/MacOS/Xtract" ]; then
+    "/Applications/Xtract.app/Contents/MacOS/Xtract" "$@"
+  else
+    # 需在 Xtract 源码工程根目录下运行
+    pnpm dev:cli -- "$@"
+  fi
 }
 ```
 
-Agent 可直接读取 `tweet.text` 进行提炼总结，若需引用本地图片或文件，`exportedMarkdown` 即为完整落盘路径。
+此后统一使用 `xt <options> --json` 发起调用（如在纯单条命令中可直接写成 `xtract ... --json` 或 `pnpm dev:cli -- ... --json`）。
 
-### 3.2 调研特定技术或热点主题
+---
 
-针对某个主题（如 `DeepSeek`、`Claude 3.7`）进行全网情报挖掘：
+## 2. 核心能力与命令速查
 
+### 2.1 凭证与信息流采集
+
+| 任务场景 | 推荐命令 | 说明 |
+| :--- | :--- | :--- |
+| **凭证状态自检** | `xt --check-auth --json` | 抓取前校验 X Cookie 会话是否有效 |
+| **拉取关注流 (Following)** | `xt --fetch-only --limit 20 [--all-tweets] --json` | 严格仅抓已关注账号（`source_type='following'`），可配 `--pages <n>` |
+| **拉取推荐流 (For You)** | `xt --recommended --limit 20 [--all-tweets] --json` | 抓「为你推荐」流并隔离入库（`source_type='recommended'`） |
+| **定向博主追踪** | `xt --user <handle> --limit 20 [--all-tweets] --json` | 在线抓取指定博主主页最新推文 |
+| **定向 X 列表抓取** | `xt --x-list <listId\|URL> --limit 20 [--all-tweets] --json` | 抓取指定 X List 推文池 |
+| **全网实时/热门搜索** | `xt --search "<query>" --search-type live --min-likes 50 --all-tweets --json` | `--search-type` 支持 `live`（默认）或 `top`，支持 X 高级语法 |
+
+> **关键默认值提醒**：以上 5 类批量抓取默认读取 `FETCH_CONTENT_TYPES`（**未配置时默认仅抓 `article` 专栏**）。如需同时抓取普通短推或长推文，**务必加 `--all-tweets`** 或 `--content-types article,note,short`。
+
+### 2.2 单推深度抓取与阅读
+
+| 任务场景 | 推荐命令 | 说明 |
+| :--- | :--- | :--- |
+| **单推深度抓取 + 导出** | `xt --view <URL\|ID> --json` | 纯 HTTP SSR 秒级展开长推/X Article 专栏，默认导出 Page Bundle Markdown + 本地图片 |
+| **含作者评论区追评** | `xt --view <URL\|ID> --author-replies --json` | 一并拉取作者追加的补充推文串（默认不抓，可用 `--no-author-replies` 显式关闭） |
+| **同步下载本地视频** | `xt --view <URL\|ID> --download-videos --json` | 流式下载主推及专栏内嵌推文的 MP4 至 `videos/`（`--no-download-videos` 可覆盖配置跳过） |
+| **仅取 JSON 不写盘** | `xt --view <URL\|ID> --no-export-md --json` | 仅返回结构化推文数据，不导出 Markdown 也不下载图片 |
+| **指定导出路径** | `xt --view <URL\|ID> -o <dir\|file.md> --json` | 自定义单篇 Markdown 导出目录或文件路径 |
+
+### 2.3 趋势雷达与 AI 研报
+
+| 任务场景 | 推荐命令 | 说明 |
+| :--- | :--- | :--- |
+| **全网热门趋势榜** | `xt --trends -c tech --top 10 --json` | `-c/--category` 支持 `tech` / `all` / `business` / `news` / `entertainment` / `sports` |
+| **AI 趋势深度研报** | `xt --trends-digest -c tech --top 10 --hours 24 --json` | 抓热榜 ➔ 挖掘代表讨论 ➔ LLM 生成研报并落盘 `reports/trends_YYYY-MM-DD.md` |
+| **离线生成今日早报** | `xt --report-only --hours 24 --min-likes 20 --json` | 纯离线基于本地 SQLite 推文调用 LLM 生成 `reports/YYYY-MM-DD.md` |
+| **指定模型与认证** | 追加 `--provider <p> [--auth-mode api_key\|account] [--model <m>]` | 支持 `gemini`, `openai`, `deepseek`, `qwen`, `qwen-token-plan`, `zhipu`, `zhipu-code-plan`, `minimax`, `kimi`, `custom` |
+
+### 2.4 本地推文库检索、导出与级联清理
+
+| 任务场景 | 推荐命令 | 说明 |
+| :--- | :--- | :--- |
+| **检索本地推文库** | `xt --list 20 [--user <handle>] [--min-likes 50] [--min-retweets 10] --json` | 纯离线检索本地 SQLite 推文（默认按 `created_at` 倒序） |
+| **仅查已收藏推文** | `xt --list 50 --bookmarked [--user <handle>] --json` | 仅列出用户收藏（`is_bookmarked=true`）的推文，按 `bookmarked_at` 倒序 |
+| **合并导出清单 Markdown** | `xt --export 100 [--min-likes 50] [-o <path>] --json` | 将本地推文合并导出为单个 Markdown 文件（默认 200 条） |
+| **按 ID 批量独立导出** | `xt --export-ids <ID1> <ID2>... [--download-videos] [--author-replies] --json` | 为每篇生成独立 Page Bundle（本地缺失先在线补抓；**不支持 `-o`**） |
+| **级联删除演练预览** | `xt --delete <条件> --dry-run --json` | 安全预览拟删除的推文数与磁盘目录/文件，不执行真实删除 |
+| **级联物理删除** | `xt --delete <条件> -y --json` | 同步删除 SQLite 记录及对应 Page Bundle 目录（必须先预览确认） |
+
+> **`--delete` 支持的筛选条件**（至少提供一项，禁止全库清空）：推文 ID/URL（可空格或逗号分隔多个）、`--user <handle>`、`--since YYYY-MM-DD`、`--until YYYY-MM-DD`、`--older-than <30d|48h>`、`--only-short`（仅删普通短推，保留长推与专栏）。
+
+---
+
+## 3. JSON 输出契约与典型工作流
+
+### 3.1 常用命令 stdout JSON 结构
+
+* `--check-auth --json`：
+  ```json
+  { "status": "authenticated", "id": "12345", "name": "昵称", "screen_name": "handle" }
+  ```
+* `--view <URL|ID> --json`：
+  ```json
+  {
+    "tweet": {
+      "tweet_id": "2127239354338971897",
+      "author_name": "博主昵称",
+      "author_username": "username",
+      "text": "完整展开的正文、长推或 X Article 专栏 Markdown...",
+      "created_at": "2026-11-30T03:12:38.000Z",
+      "like_count": 1280,
+      "retweet_count": 340,
+      "reply_count": 56,
+      "view_count": 45000,
+      "is_article": true,
+      "is_note_tweet": true,
+      "is_bookmarked": false,
+      "bookmarked_at": null,
+      "source_type": "following",
+      "media_urls": ["https://pbs.twimg.com/media/...jpg"],
+      "video_url": "https://video.twimg.com/..."
+    },
+    "exportedMarkdown": "/Users/xxx/Documents/Xtract/articles/username/2127239354338971897/index.md",
+    "downloadedVideos": []
+  }
+  ```
+* `--list` / `--search` / `--user` / `--x-list`（加 `--json`）：返回 `Tweet[]` JSON 数组（字段同上方 `tweet` 对象，注意点赞字段名为 `like_count`、ID 字段名为 `tweet_id`）。
+* `--fetch-only` / `--recommended`（加 `--json`）：`{ "fetched": 20, "inserted": 12, "skipped": 8 }`
+* `--trends --json`：返回 `TrendTopic[]` 数组（含 `rank`, `name`, `domain`, `tweet_count`, `query`, `category`）。
+* `--trends-digest` / `--report-only`（加 `--json`）：`{ "status": "ok", "reportFile": "/.../reports/....md" }`
+* `--export --json`：`{ "status": "ok", "file": "/.../tweets_YYYY-MM-DD.md" }`
+* `--export-ids --json`：`{ "status": "ok", "exported": [{ "tweetId": "...", "filePath": "...", "downloadedVideos": [] }], "failed": [{ "tweetId": "...", "error": "..." }], "downloadedVideos": [] }`
+* `--delete --dry-run --json`：`{ "matchedCount": 3, "deletedCount": 0, "deletedDirs": [...], "deletedFiles": [...], "dryRun": true }`
+* `--delete -y --json`：`{ "status": "ok", "matchedCount": 3, "deletedCount": 3, "deletedDirs": [...], "deletedFiles": [...], "dryRun": false }`
+
+### 3.2 典型工作流示例
+
+#### A. 深度阅读并分析单篇推文（含作者追评与视频下载）
 ```bash
-# 抓取近 20 条点赞高于 50 的实时推文
-$XT --search "Claude 3.7" --search-type live --limit 20 --min-likes 50 --json
+xt --view "https://x.com/username/status/1234567890" --author-replies --json 2>/dev/null
+# 若用户明确要保存推文中的视频，追加 --download-videos
+```
+直接读取返回 JSON 中的 `tweet.text` 总结分析；若需引用落盘文件与本地图床，使用 `exportedMarkdown`。
+
+#### B. 调研特定技术或热点主题（带 X 高级语法）
+```bash
+# 搜索全网（包含短推/长推/专栏）中点赞 >= 50 的最新讨论
+xt --search "Claude Agent lang:zh -crypto" --search-type live --limit 20 --min-likes 50 --all-tweets --json 2>/dev/null
+```
+常用 X 高级搜索语法：`lang:zh`（限定语言）、`min_faves:500`（服务端预筛高赞）、`from:sama`（限定作者）、`-airdrop`（排除噪音词）。
+
+#### C. 查阅用户已收藏的推文并批量导出
+```bash
+# 1. 列出最近收藏的 30 篇推文
+xt --list 30 --bookmarked --json 2>/dev/null
+
+# 2. 按需将挑选出的 ID 批量导出为自包含 Page Bundle
+xt --export-ids 2094624092015992854 2094123456789012345 --json 2>/dev/null
 ```
 
-**stdout 返回结构**：
-包含推文对象的 JSON 数组 `[ { "id": "...", "text": "...", "likes_count": ... }, ... ]`。
-
-### 3.3 追踪特定博主动态
-
-跟踪某位核心创作者或专家的近期内容：
-
+#### D. 全网趋势雷达与 AI 深度研报 / 离线早报
 ```bash
-$XT --user "sama" --limit 20 --json
+# 1. 先看科技类热榜 Top 10
+xt --trends -c tech --top 10 --json 2>/dev/null
+
+# 2. 生成 24 小时全自动趋势深度研报（可选指定模型厂商）
+xt --trends-digest -c tech --top 5 --hours 24 --provider qwen-token-plan --json 2>/dev/null
+
+# 3. 仅基于本地已入库推文离线生成今日早报（0 网络请求）
+xt --report-only --hours 24 --min-likes 20 --json 2>/dev/null
 ```
 
-### 3.4 全网趋势雷达与主题研报
-
-获取实时热门榜单并生成 24 小时 AI 研报：
-
+#### E. 安全级联清理本地数据
 ```bash
-# 1. 查看科技类热榜 TOP 10
-$XT --trends --category tech --top 10 --json
+# 1. 必须先演练预览，向用户确认命中数量与路径
+xt --delete --older-than 30d --only-short --dry-run --json 2>/dev/null
 
-# 2. 触发端到端趋势深度研报（全自动挖掘 + 聚类 + LLM 总结）
-$XT --trends-digest --category tech --hours 24 --json
-```
-
-研报将自动落盘至 `~/Documents/Xtract/reports/trends_YYYY-MM-DD.md`。
-
-### 3.5 级联物理清理数据
-
-当需要清理某篇或某些已抓取的低价值推文时，遵循安全原则：
-
-```bash
-# 1. 演练预览（dry-run）
-$XT --delete 1234567890 --dry-run --json
-
-# 2. 确认无误后执行删除（必须带 -y 跳过交互式确认）
-$XT --delete 1234567890 -y --json
+# 2. 用户确认后再执行物理删除
+xt --delete --older-than 30d --only-short -y --json 2>/dev/null
 ```
 
 ---
 
 ## 4. Agent 调用红线与防坑指南
 
-1. **绝对不要忽略 `--json`**：如果不加 `--json`，Xtract 默认输出带有 ANSI 颜色与表格边框的人类可读终端格式，会导致 JSON 解析器抛错。
-2. **凭据失效识别**：
-   * 如果返回 `{"error": "...", "code": "AUTH_REQUIRED"}` 或网络 403/404，说明本地尚未登录 X 或会话 Cookie 已过期。
-   * **不要死循环重试**，应立即友好提示用户打开 Xtract 桌面端（GUI）或在设置中心导入/更新 X Cookie 凭证。
-3. **推文 ID 自动规整**：
-   * 参数既支持传入纯数字推文 ID（`2108490720906793005`），也支持直接传入完整推文 URL（`https://x.com/username/status/2108490720906793005`），CLI 内部会自动提取数字 ID。
-4. **信噪比门槛保护**：
-   * 在使用 `--search` 或 `--list` 时，优先附带 `--min-likes 50` 或更高阈值，过滤垃圾与营销推文，为用户节约上下文窗口和 Token。
-5. **并发与频控控制**：
-   * X 平台存在针对 GraphQL 接口的频率限制（Rate Limit）。Agent 避免在同一时间并行发起多个抓取进程，应按顺序串行执行。
+1. **必须带 `--json` 且隔离 stderr**：不加 `--json` 会输出彩色表格，直接导致 JSON 解析失败；同时 `dotenv` 注入提示与进度日志会写到 stderr，用管道或命令捕获时务必只读 stdout（例如加 `2>/dev/null` 或分离流）。
+2. **批量抓取默认只抓 `article` 专栏**：执行 `--fetch-only`、`--recommended`、`--user`、`--x-list`、`--search` 时，若用户并非只要长专栏，**务必加上 `--all-tweets`**（或 `--content-types article,note,short`），否则普通短推和长推会被默认过滤器丢弃。
+3. **删除操作严格「先预览、再确认、后执行」**：`--delete` 搭配 `--json` 时会自动跳过交互式 TTY 确认。**严禁**未经 `--dry-run` 预览和用户明确同意就直接执行真实删除。
+   * *收藏保护机制*：按条件批量删除（`--user` / `--since` / `--until` / `--older-than` / `--only-short`）会自动跳过已收藏推文（`is_bookmarked = true`）；显式传入推文 ID 删除则会将其删除，务必在确认时提醒用户。
+4. **凭据失效不要死循环重试**：当输出 `{"status":"error",...}` 且错误信息提示未配置认证、会话过期或 401/403 时，立即停止重试，引导用户打开 Xtract 桌面端「⚙️ 设置 → X 账号 → 从 Chrome 读取登录态」（macOS 一键导入）或手动更新 `auth_token` / `ct0`（Windows）。（旧版 `--login` 命令已永久下线，切勿调用。）
+5. **推文 ID 自动规整**：`--view`、`--export-ids`、`--delete` 均支持直接传入完整推文 URL 或纯数字 ID（解析器优先匹配 `/status/<id>`，不受用户名中含数字影响）。
+6. **信噪比门槛与防风控串行**：`--search` / `--list` 优先配合 `--min-likes` 或 `min_faves:` 控制噪音以节省上下文；多条在线抓取命令必须**串行执行**，避免并发触发 X GraphQL 429 频率限制。
