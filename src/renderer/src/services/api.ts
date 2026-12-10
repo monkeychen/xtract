@@ -70,7 +70,7 @@ class ApiService {
       return window.xtractAPI.getConfig();
     }
     return {
-      appVersion: '0.1.6',
+      appVersion: '0.1.7',
       httpProxy: 'http://127.0.0.1:8118',
       llmProvider: 'gemini',
       llmAuthMode: 'api_key',

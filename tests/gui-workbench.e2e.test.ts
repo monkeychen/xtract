@@ -376,7 +376,7 @@ describe('GUI Workbench E2E Automated Tests (Real IPC & Zero-Mock Contract)', ()
           return { updatedCount, bookmarkedCount };
         },
         getConfig: async () => ({
-          appVersion: '0.1.6',
+          appVersion: '0.1.7',
           httpProxy: 'http://127.0.0.1:8118',
           llmProvider: 'qwen-token-plan',
           llmAuthMode: 'account',
@@ -411,7 +411,7 @@ describe('GUI Workbench E2E Automated Tests (Real IPC & Zero-Mock Contract)', ()
           return {
             success: true,
             config: {
-              appVersion: '0.1.6',
+              appVersion: '0.1.7',
               httpProxy: updates?.HTTP_PROXY || 'http://127.0.0.1:8118',
               llmProvider: 'qwen-token-plan',
               llmAuthMode: 'account',
@@ -779,8 +779,8 @@ describe('GUI Workbench E2E Automated Tests (Real IPC & Zero-Mock Contract)', ()
     await page.waitForTimeout(300);
 
     expect(await page.locator('h2.serif-title', { hasText: '设置' }).isVisible()).toBe(true);
-    expect(await page.locator('#settings-app-version', { hasText: 'v0.1.6' }).isVisible()).toBe(true);
-    expect(await page.locator('#settings-footer-version', { hasText: 'Xtract v0.1.6' }).isVisible()).toBe(true);
+    expect(await page.locator('#settings-app-version', { hasText: 'v0.1.7' }).isVisible()).toBe(true);
+    expect(await page.locator('#settings-footer-version', { hasText: 'Xtract v0.1.7' }).isVisible()).toBe(true);
 
     const reasoningLabel = page.locator('div', { hasText: '深度思考' }).first();
     expect(await reasoningLabel.isVisible()).toBe(true);
@@ -1491,5 +1491,84 @@ describe('GUI Workbench E2E Automated Tests (Real IPC & Zero-Mock Contract)', ()
     await batchBmBtn.click();
     await page.waitForTimeout(250);
     expect(await page.locator('#masthead-bookmark-count').textContent()).toBe('2');
+  });
+
+  it('Flow 27: Input boundary guards (user/lists), profile URL normalization & search single-tweet button (v0.1.7)', async () => {
+    // 1. User source: pasting a tweet status URL is blocked immediately with guidance (0 fetchUser calls)
+    await page.locator('#chip-source-user').click();
+    await page.waitForTimeout(200);
+    const userCallsBefore = await page.evaluate(
+      () => (window as any).__recordedCalls.fetchUserCalls.length
+    );
+
+    await page.locator('#user-handle-input').fill('https://x.com/MoonInAI/status/2107314374067290367');
+    await page.locator('#zone-user .split-btn-main').click();
+    await page.waitForTimeout(250);
+
+    const userCallsAfterBlock = await page.evaluate(
+      () => (window as any).__recordedCalls.fetchUserCalls.length
+    );
+    expect(userCallsAfterBlock).toBe(userCallsBefore);
+    const userToast = (await page.locator('[role="status"]').textContent()) || '';
+    expect(userToast).toContain('全网搜索');
+    expect(userToast).toContain('@MoonInAI');
+
+    // 2. User source: pasting a profile URL (including /articles) normalizes handle to MoonInAI
+    await page.locator('#user-handle-input').fill('https://x.com/MoonInAI/articles');
+    await page.locator('#zone-user .split-btn-main').click();
+    await page.waitForTimeout(350);
+
+    const userCallsAfterProfile = await page.evaluate(
+      () => (window as any).__recordedCalls.fetchUserCalls
+    );
+    expect(userCallsAfterProfile.length).toBe(userCallsBefore + 1);
+    expect(userCallsAfterProfile[userCallsAfterProfile.length - 1].username).toBe('MoonInAI');
+
+    // 3. Lists source: pasting a tweet status URL in custom list box is blocked immediately (0 fetchList calls)
+    await page.locator('#chip-source-lists').click();
+    await page.waitForTimeout(200);
+    await page.locator('#list-select').selectOption('custom');
+    await page.waitForTimeout(150);
+    const listCallsBefore = await page.evaluate(
+      () => (window as any).__recordedCalls.fetchListCalls.length
+    );
+
+    await page.locator('#custom-list-input').fill('https://x.com/3three_AI/status/2084641443008905561');
+    await page.locator('#zone-lists .split-btn-main').click();
+    await page.waitForTimeout(250);
+
+    const listCallsAfterBlock = await page.evaluate(
+      () => (window as any).__recordedCalls.fetchListCalls.length
+    );
+    expect(listCallsAfterBlock).toBe(listCallsBefore);
+    const listToast = (await page.locator('[role="status"]').textContent()) || '';
+    expect(listToast).toContain('全网搜索');
+
+    // 4. Search source: keyword mode shows limit button + arrow; tweet URL mode adapts button & forwards full URL
+    await page.locator('#chip-source-search').click();
+    await page.waitForTimeout(200);
+
+    await page.locator('#search-query-input').fill('Claude Agent');
+    await page.waitForTimeout(150);
+    expect(await page.locator('#label-crawl-search').textContent()).toContain('抓取最新');
+    expect(await page.locator('#btn-search-limit-arrow').count()).toBe(1);
+
+    const fullTweetUrl = 'https://x.com/MoonInAI/status/2107314374067290367';
+    await page.locator('#search-query-input').fill(fullTweetUrl);
+    await page.waitForTimeout(150);
+    expect(await page.locator('#label-crawl-search').textContent()).toContain('抓取该篇推文');
+    expect(await page.locator('#btn-search-limit-arrow').count()).toBe(0);
+
+    const viewCallsBefore = await page.evaluate(
+      () => (window as any).__recordedCalls.viewCalls.length
+    );
+    await page.locator('#zone-search .split-btn-main').click();
+    await page.waitForTimeout(350);
+
+    const viewCallsAfter = await page.evaluate(() => (window as any).__recordedCalls.viewCalls);
+    expect(viewCallsAfter.length).toBeGreaterThan(viewCallsBefore);
+    const singleFetchCall = viewCallsAfter.find((c: any) => c.id === fullTweetUrl);
+    expect(singleFetchCall).toBeTruthy();
+    expect(singleFetchCall.opts?.forceRefresh).toBe(true);
   });
 });

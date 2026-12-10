@@ -202,7 +202,7 @@ export function ensureCliWindowCloseGuard(
 | T2 | 前端交互接入：`StudioDataSourceBar.tsx` 单推态按钮自适应 + `useStudioData.ts` 接入 `validateListTarget` / `normalizeUserHandleInput` / 完整 URL 透传 | AC11.1–AC11.3 | T1 | ✅ 完成 (`lint` + `tsc` + `vite build` 0 Error) |
 | T3 | 后端输入校验 + `fetchUserTimeline` 重构（`/articles` 路由、纯 HTTP SSR 快车道、隐藏窗口动态翻页与 5 秒空态/异常早停，移除 `from:` 搜索轨）（TDD） | AC11.1, AC11.2, AC12.1–AC12.3 | - | ✅ 完成 (`user-timeline-v017.test.ts` 16/16 通过) |
 | T4 | `fetchSearchTimeline` 空结果 DOM/协议早停 + `hidden-browser.ts` CLI `window-all-closed` 生命周期保护（TDD） | AC13.1, AC14.1 | - | ✅ 完成 (`user-timeline-v017.test.ts` 20/20 通过) |
-| T5 | 补齐 GUI E2E Flow 27、版本号升至 `0.1.7`、全量跑通 `pnpm verify` 五道门禁并回填验收记录与真机探针实测验证 | AC11.1–AC14.1 | T1–T4 | ⏳ 待开始 |
+| T5 | 补齐 GUI E2E Flow 27、版本号升至 `0.1.7`、全量跑通 `pnpm verify` 五道门禁并回填验收记录与真机探针实测验证 | AC11.1–AC14.1 | T1–T4 | ✅ 完成 (`pnpm verify` 五道门禁全绿，414/414 用例通过) |
 
 ---
 
@@ -216,3 +216,28 @@ export function ensureCliWindowCloseGuard(
 | 博主追踪输入主页链接自动提取 | `StudioDataSourceBar` (`#user-handle-input`) + `useStudioData` | AC11.1 | 输入 `https://x.com/MoonInAI/articles` 点击抓取，自动归一化为 `MoonInAI` 发起追踪 |
 | X 列表自定义输入单推 URL 的拦截 Toast | `StudioDataSourceBar` (`#custom-list-input`) + `useStudioData.handleCrawl('lists')` | AC11.2 | 点击「🔄 抓取最新 20 条」后 0 延迟弹出提示（停留 5 秒，带定时器防抖）：`检测到单篇推文链接，请切至「全网搜索」抓取；此处需填写 X 列表链接（x.com/i/lists/...）或纯数字 List ID`，不发起网络请求 |
 | 全网搜索单推态自适应按钮 | `StudioDataSourceBar` (`#zone-search` / `#label-crawl-search`) | AC11.3 | 关键词态显示「`🔄 抓取最新 20 条` + `▾` 箭头」；粘贴推文 URL 或 5 位以上纯数字 ID 后主按钮立即切换为「`⚡ 抓取该篇推文`」（独立完整圆角，隐藏 `▾` 箭头与数量菜单），朱砂主色 `--cinnabar` 保持一致 |
+
+---
+
+## 8. 验收记录
+
+- **验收日期**：2026-12-10
+- **TDD 红 → 绿验证**：
+  - T1（`tests/studio-crawl.test.ts`）：先写 11 个新用例验证红灯失败，实现 `logic.ts` 后 28/28 全绿；
+  - T3（`tests/user-timeline-v017.test.ts` UT-2/UT-3）：先写 16 个用例验证红灯失败，实现后 16/16 全绿；
+  - T4（`tests/user-timeline-v017.test.ts` UT-4/UT-5）：先写 4 个用例验证红灯失败（含空结果搜索超时复现），实现后 20/20 全绿（空结果 DOM 早停 2.0s 返回 `[]`）。
+- **五道质量交付门禁（`pnpm verify` 一键全通，Exit Code 0）**：
+  1. `pnpm lint`：✅ **0 Error**
+  2. `pnpm test`：✅ **30/30 测试文件、414/414 测试用例通过**（含 **27/27 Playwright 真实浏览器 GUI E2E Flow**，新增 Flow 27 通过）
+  3. `npx tsc --noEmit`：✅ **0 Error**
+  4. `pnpm build`：✅ Renderer + Electron Main + Preload 全部编译成功（0 Error）
+  5. `pnpm pack:dir && pnpm smoke`：✅ 自动清理历史 `release/` 后完成打包，Smoke **4/4 通过**（`--version` 输出 `0.1.7`、`--help`、`--list 1`、无参启动 GUI）
+- **打包态真机回归验证（隔离临时 `XTRACT_STORAGE_ROOT`，`release/mac-arm64/Xtract.app/Contents/MacOS/Xtract`）**：
+  1. `--user "https://x.com/MoonInAI/status/2107314374067290367" --json`：✅ **1 秒内拦截**，退出码 `1`，输出结构化 JSON 错误指引改用 `--view`；
+  2. `--user MoonInAI --limit 10 --json`：✅ **1 秒直出**（走 `[SSR 快车道]` 直连 `https://x.com/MoonInAI/articles`，0 隐藏窗口，入库 10 篇纯专栏）；
+  3. `--user 3three_AI --limit 20 --timeout 25 --json`：✅ **7 秒完成**（SSR 首屏拿 12 篇 → 启隐藏窗口翻 2 屏连续无新增自动早停，正常输出 JSON 入库 12 篇纯专栏，彻底解决原双轨卡死 90 秒与 CLI 静默退出的问题）。
+- **AC 逐项核对**：
+  - `AC11.1` / `AC11.2` / `AC11.3`：由 `tests/studio-crawl.test.ts`（UT-1）、`tests/user-timeline-v017.test.ts`（UT-2）与 `tests/gui-workbench.e2e.test.ts`（Flow 27）覆盖通过；
+  - `AC12.1` / `AC12.2` / `AC12.3`：由 `tests/user-timeline-v017.test.ts`（UT-2、UT-3）与打包态真机验证通过；
+  - `AC13.1`：由 `tests/user-timeline-v017.test.ts`（UT-4）覆盖通过；
+  - `AC14.1`：由 `tests/user-timeline-v017.test.ts`（UT-5）与打包态真机多会话回归验证通过。

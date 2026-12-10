@@ -321,6 +321,16 @@ flowchart TD
 - **解决**：立即撤销过早创建的 `docs/archive/v0.1.5/` 与本地 `v0.1.5` tag，在活跃目录补齐完整的 `docs/prd/PRD-v0.1.5.md`、`docs/spec/spec-v0.1.5-m1.md`、`docs/prototype/prototype-v0.1.5-m1.html` 与 `docs/release/release-v0.1.5.md`（均标为 `status: reviewing`），等待人类审核放行后再归档与打 tag。
 - **教训**：**无论需求多清晰，只要开启新版本号，第一步永远是文档门禁（PRD → Spec → Prototype）等人类确认，绝不越级直奔写代码与提前归档。**
 
+### 坑 25：Electron CLI 模式下销毁第 1 个隐藏抓取窗口静默杀进程 + 博主追踪未直连 `/articles`
+- **现象**：在 `v0.1.6` 打包态执行 `xtract --user MoonInAI` 或 `xtract --user 3three_AI` 时，第 1 轨 `from:<handle>` 搜索流未命中后打印「切换至博主主页兜底抓取...」，随后进程直接以 Exit Code 0 静默退出、stdout 什么都没输出；而在桌面端「博主追踪」里即使不退出也会先干等 30 秒且在仅抓专栏模式下抓出 0 篇。
+- **根因**：
+  1. **Electron 生命周期隐蔽行为**：CLI 模式没有常驻主窗口，当 `openElectronHiddenSession()` 结束调用 `win.destroy()` 时，Electron 检测到所有窗口均已关闭，触发 `window-all-closed` 的默认行为直接 `app.quit()` 杀死进程，后续第 2 个抓取窗口与 `stdout` 输出全部来不及执行；
+  2. **路由与协议失配**：`FETCH_CONTENT_TYPES=article`（默认）时，`fetchUserTimeline` 仍走 `from:<handle>` 搜索轨（实测 `from:MoonInAI` 返回 0 条且写死硬等 30s）与普通主页 `x.com/<handle>`（实测 `@3three_AI` 最新 21 条 0 篇专栏），而 `x.com/<handle>/articles` 通过纯 HTTP SSR 1 秒即可拿到 12 篇纯专栏。
+- **解决**：
+  1. 在 [`hidden-browser.ts`](../src/main/client/hidden-browser.ts) 集中注册一次 CLI 模式 `window-all-closed` 守护（`ensureCliWindowCloseGuard` 调用 `event.preventDefault()`），进程退出统一交由 CLI 主控 `finish(code)`；
+  2. 在 [`client/index.ts`](../src/main/client/index.ts) 移除 `from:<handle>` 搜索绕路，仅 `article` 模式直指 `/{handle}/articles`，优先 ~1s 纯 HTTP SSR 首屏直出，不足 `limit` 再启隐藏窗口动态翻页与 5s 异常/空态早停。
+- **教训**：Electron 同一二进制双模运行（GUI + Headless CLI）中，只要 CLI 会动态创建/销毁隐藏 `BrowserWindow`，就必须显式接管 `window-all-closed`，否则第 1 个窗口一关整个 CLI 就会静默自杀；同时凡是抓特定垂类内容（如专栏），先用真实探针确认平台是否存在专属路由（`/articles`）。
+
 ---
 
 ## 五、交互设计与 Vibe Coding 哲学反思
