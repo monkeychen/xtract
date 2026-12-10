@@ -288,6 +288,17 @@ export function detectUserProfileStatusText(
 }
 
 /**
+ * 识别 X 搜索页 DOM 中的「无结果」提示文案，用于 3~6 秒内早停。
+ */
+export function detectSearchEmptyDomText(bodyText: string): boolean {
+  const text = (bodyText || '').trim();
+  if (!text) return false;
+  return /no results for|try searching for something else|没有找到|找不到与|换个关键词试试/i.test(
+    text
+  );
+}
+
+/**
  * 博主主页 / 专栏页滚动翻页的停止判据：
  *   1. 已捕获符合条件的去重条数 ≥ limit
  *   2. 连续 2 轮滚动无新增条数（已触底）
@@ -1459,6 +1470,8 @@ export class XClient {
     const timeoutMs = timeout * 1000;
 
     const capturedInstructions: any[][] = [];
+    let emptySearchResponseAt: number | null = null;
+    let searchEmptyDetected = false;
     const crawlSession = await this.openCrawlSession(timeoutMs);
 
     try {
@@ -1487,8 +1500,11 @@ export class XClient {
           try {
             const data = await res.json();
             const inst = extractTimelineInstructions(data);
-            if (inst.length > 0) {
+            const parsedCount = inst.length > 0 ? parseTimelineInstructions(inst).length : 0;
+            if (parsedCount > 0) {
               capturedInstructions.push(inst);
+            } else if (emptySearchResponseAt === null) {
+              emptySearchResponseAt = Date.now();
             }
           } catch {
             // ignore
@@ -1503,19 +1519,43 @@ export class XClient {
       for (let i = 0; i < Math.max(30, timeout); i++) {
         await new Promise((r) => setTimeout(r, 1000));
         if (capturedInstructions.length > 0) break;
+
+        if (emptySearchResponseAt !== null && Date.now() - emptySearchResponseAt >= 2000) {
+          searchEmptyDetected = true;
+          process.stderr.write(`ℹ️ 搜索流返回空结果，提前结束等待。\n`);
+          break;
+        }
+
+        if (i >= 1) {
+          const domState = await page
+            .evaluate(() => ({
+              bodyText: document.body?.innerText || '',
+              hasTweets: document.querySelectorAll('[data-testid="tweet"]').length > 0,
+            }))
+            .catch(() => ({ bodyText: '', hasTweets: false }));
+
+          if (!domState?.hasTweets && detectSearchEmptyDomText(domState?.bodyText || '')) {
+            searchEmptyDetected = true;
+            process.stderr.write(`ℹ️ 搜索页面提示无匹配结果，提前结束等待。\n`);
+            break;
+          }
+        }
+
         if (i % 4 === 0) {
           await page.evaluate(() => window.scrollBy(0, 1000)).catch(() => {});
         }
       }
 
-      const pagesNeeded = Math.max(1, Math.ceil(limit / 20));
-      for (let pIdx = 1; pIdx < pagesNeeded; pIdx++) {
-        process.stderr.write(`📜 正在向下滚动加载第 ${pIdx + 1} 页...\n`);
-        await page.evaluate(() => window.scrollBy(0, 2500)).catch(() => {});
-        await new Promise((r) => setTimeout(r, pageDelay * 1000));
-      }
+      if (!searchEmptyDetected && capturedInstructions.length > 0) {
+        const pagesNeeded = Math.max(1, Math.ceil(limit / 20));
+        for (let pIdx = 1; pIdx < pagesNeeded; pIdx++) {
+          process.stderr.write(`📜 正在向下滚动加载第 ${pIdx + 1} 页...\n`);
+          await page.evaluate(() => window.scrollBy(0, 2500)).catch(() => {});
+          await new Promise((r) => setTimeout(r, pageDelay * 1000));
+        }
 
-      await new Promise((r) => setTimeout(r, 1500));
+        await new Promise((r) => setTimeout(r, 1500));
+      }
     } finally {
       await crawlSession.close();
     }

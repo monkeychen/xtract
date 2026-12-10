@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { Config } from '../config.js';
+import { isCliMode } from '../cli/argv.js';
 
 export interface InterceptedResponse {
   url: () => string;
@@ -26,6 +27,35 @@ export interface CrawlSession {
 
 export function isElectronRuntime(): boolean {
   return Boolean((process as any).versions?.electron);
+}
+
+let cliWindowCloseGuardRegistered = false;
+
+/**
+ * 在 Electron CLI 模式下守护多隐藏窗口生命周期：
+ * CLI 无常驻主窗口，销毁第 1 个临时隐藏窗口时 Electron 默认触发 window-all-closed → app.quit()，
+ * 导致连续执行多个抓取窗口的任务（如 --user / --trends-digest / --export-ids）中途静默退出。
+ * 注册一次 preventDefault 后，进程退出统一交由 CLI 主控 finish(code) 管理。
+ */
+export function ensureCliWindowCloseGuard(
+  appLike:
+    | { on?: (event: 'window-all-closed', listener: (event?: { preventDefault?: () => void }) => void) => unknown }
+    | undefined,
+  inCliMode: boolean
+): boolean {
+  if (!inCliMode || cliWindowCloseGuardRegistered || typeof appLike?.on !== 'function') {
+    return false;
+  }
+  cliWindowCloseGuardRegistered = true;
+  appLike.on('window-all-closed', (event?: { preventDefault?: () => void }) => {
+    event?.preventDefault?.();
+  });
+  return true;
+}
+
+/** 仅供单元测试重置守护注册标记 */
+export function resetCliWindowCloseGuardForTest(): void {
+  cliWindowCloseGuardRegistered = false;
 }
 
 /**
@@ -68,6 +98,12 @@ export function buildXCookieHeader(): string {
 export async function openElectronHiddenSession(timeoutMs: number): Promise<CrawlSession> {
   const electron = await import('electron');
   const { app, BrowserWindow, session } = electron;
+
+  const inCliMode = isCliMode(process.argv, {
+    isElectron: isElectronRuntime(),
+    isDefaultApp: Boolean((process as any).defaultApp),
+  });
+  ensureCliWindowCloseGuard(app, inCliMode);
 
   if (app && typeof app.isReady === 'function' && !app.isReady()) {
     await app.whenReady();

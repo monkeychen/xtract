@@ -5,11 +5,17 @@ import {
   parseListTarget,
   resolveUserTimelineUrl,
   detectUserProfileStatusText,
+  detectSearchEmptyDomText,
   shouldContinueUserScroll,
 } from '../src/main/client/index.js';
 import { Config } from '../src/main/config.js';
 import type { Tweet } from '../src/main/types.js';
-import type { CrawlSession, InterceptedResponse } from '../src/main/client/hidden-browser.js';
+import {
+  ensureCliWindowCloseGuard,
+  resetCliWindowCloseGuardForTest,
+  type CrawlSession,
+  type InterceptedResponse,
+} from '../src/main/client/hidden-browser.js';
 
 function makeTweet(id: string, opts: Partial<Tweet> = {}): Tweet {
   return {
@@ -280,5 +286,86 @@ describe('XClient.fetchUserTimeline (SSR 快车道 + /articles 翻页 + 早停 A
     ).rejects.toThrow(/不存在/);
     expect(Date.now() - started).toBeLessThan(8000);
     expect(closedSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('fetchSearchTimeline 空结果早停 (AC13.1)', () => {
+  beforeEach(() => {
+    vi.spyOn(Config, 'hasXCredentials').mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('detectSearchEmptyDomText recognizes English and Chinese empty-search prompts', () => {
+    expect(detectSearchEmptyDomText('No results for "xyzzy_nonexistent_999"')).toBe(true);
+    expect(detectSearchEmptyDomText('Try searching for something else')).toBe(true);
+    expect(detectSearchEmptyDomText('没有找到“测试词”的结果')).toBe(true);
+    expect(detectSearchEmptyDomText('找不到与该关键词匹配的内容')).toBe(true);
+    expect(detectSearchEmptyDomText('Top Latest People Media')).toBe(false);
+  });
+
+  it('returns [] quickly instead of waiting 30-60s when DOM reports no results', async () => {
+    const client = new XClient(30) as any;
+    const closedSpy = vi.fn().mockResolvedValue(undefined);
+    const fakeSession: CrawlSession = {
+      page: {
+        on: () => {},
+        goto: async () => {},
+        url: () => 'https://x.com/search?q=xyzzy_nonexistent_999&f=live',
+        title: async () => 'Search / X',
+        evaluate: (async () => ({
+          bodyText: 'No results for "xyzzy_nonexistent_999". Try searching for something else.',
+          hasTweets: false,
+        })) as any,
+        waitForSelector: async () => {},
+      },
+      getCookies: async () => [],
+      close: closedSpy,
+    };
+    vi.spyOn(client, 'openCrawlSession').mockResolvedValue(fakeSession);
+
+    const started = Date.now();
+    const tweets = await client.fetchSearchTimeline('xyzzy_nonexistent_999', {
+      limit: 20,
+      timeout: 30,
+      pageDelay: 0.01,
+    });
+
+    expect(tweets).toEqual([]);
+    expect(Date.now() - started).toBeLessThan(8000);
+    expect(closedSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ensureCliWindowCloseGuard (Electron CLI 多窗口生命周期 AC14.1)', () => {
+  beforeEach(() => {
+    resetCliWindowCloseGuardForTest();
+  });
+
+  it('registers window-all-closed preventDefault guard once in CLI mode', () => {
+    const listeners: Record<string, Array<(...args: any[]) => void>> = {};
+    const fakeApp = {
+      on: vi.fn((event: string, fn: (...args: any[]) => void) => {
+        listeners[event] = listeners[event] || [];
+        listeners[event].push(fn);
+      }),
+    };
+
+    expect(ensureCliWindowCloseGuard(fakeApp, true)).toBe(true);
+    expect(ensureCliWindowCloseGuard(fakeApp, true)).toBe(false); // idempotent
+    expect(fakeApp.on).toHaveBeenCalledTimes(1);
+    expect(fakeApp.on).toHaveBeenCalledWith('window-all-closed', expect.any(Function));
+
+    const preventDefault = vi.fn();
+    listeners['window-all-closed'][0]({ preventDefault });
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not register guard in GUI mode', () => {
+    const fakeApp = { on: vi.fn() };
+    expect(ensureCliWindowCloseGuard(fakeApp, false)).toBe(false);
+    expect(fakeApp.on).not.toHaveBeenCalled();
   });
 });

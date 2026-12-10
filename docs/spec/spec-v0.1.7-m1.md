@@ -201,7 +201,7 @@ export function ensureCliWindowCloseGuard(
 | T1 | 前端纯函数输入守卫：`logic.ts` 增强 `validateCrawlTarget('user')`、`normalizeUserHandleInput`、`validateListTarget`、`extractTweetIdFromQuery`（TDD） | AC11.1–AC11.3 | - | ✅ 完成 (`studio-crawl.test.ts` 28/28 通过) |
 | T2 | 前端交互接入：`StudioDataSourceBar.tsx` 单推态按钮自适应 + `useStudioData.ts` 接入 `validateListTarget` / `normalizeUserHandleInput` / 完整 URL 透传 | AC11.1–AC11.3 | T1 | ✅ 完成 (`lint` + `tsc` + `vite build` 0 Error) |
 | T3 | 后端输入校验 + `fetchUserTimeline` 重构（`/articles` 路由、纯 HTTP SSR 快车道、隐藏窗口动态翻页与 5 秒空态/异常早停，移除 `from:` 搜索轨）（TDD） | AC11.1, AC11.2, AC12.1–AC12.3 | - | ✅ 完成 (`user-timeline-v017.test.ts` 16/16 通过) |
-| T4 | `fetchSearchTimeline` 空结果 DOM/协议早停 + `hidden-browser.ts` CLI `window-all-closed` 生命周期保护（TDD） | AC13.1, AC14.1 | - | ⏳ 待开始 |
+| T4 | `fetchSearchTimeline` 空结果 DOM/协议早停 + `hidden-browser.ts` CLI `window-all-closed` 生命周期保护（TDD） | AC13.1, AC14.1 | - | ✅ 完成 (`user-timeline-v017.test.ts` 20/20 通过) |
 | T5 | 补齐 GUI E2E Flow 27、版本号升至 `0.1.7`、全量跑通 `pnpm verify` 五道门禁并回填验收记录与真机探针实测验证 | AC11.1–AC14.1 | T1–T4 | ⏳ 待开始 |
 
 ---
