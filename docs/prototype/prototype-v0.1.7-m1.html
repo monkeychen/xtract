@@ -1,0 +1,653 @@
+<!-- doc: prototype | product: v0.1.7 | milestone: m1 | status: approved -->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Xtract v0.1.7 M1 高保真交互原型 — 输入守卫与单推按钮自适应</title>
+  <style>
+    :root {
+      --paper: #faf7f0;
+      --paper-raised: #fffdf8;
+      --paper-sunken: #f3ede1;
+      --ink: #211c15;
+      --ink-soft: #6c6354;
+      --ink-faint: #a59c89;
+      --cinnabar: #b5462f;
+      --cinnabar-soft: #c9603f;
+      --cinnabar-wash: #f6e7df;
+      --jade: #3f6b51;
+      --jade-wash: #e6efe7;
+      --amber: #9a6b1e;
+      --amber-wash: #f3e9d4;
+      --line: rgba(33, 28, 21, 0.10);
+      --line-strong: rgba(33, 28, 21, 0.18);
+      --shadow-soft: 0 1px 2px rgba(33, 28, 21, 0.04), 0 8px 24px rgba(33, 28, 21, 0.06);
+      --font-serif: "Source Han Serif SC", "Noto Serif SC", "Songti SC", Georgia, serif;
+      --font-sans: "PingFang SC", "Hiragino Sans GB", system-ui, -apple-system, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 10px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-sans);
+      color: var(--ink);
+      background: var(--paper);
+      line-height: 1.6;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* 原型场景切换提示条（非正式产品 UI） */
+    .proto-banner {
+      background: var(--ink);
+      color: #faf7f0;
+      padding: 8px 24px;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .proto-banner .presets {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .preset-btn {
+      background: rgba(255, 253, 248, 0.12);
+      color: #faf7f0;
+      border: 1px solid rgba(255, 253, 248, 0.22);
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .preset-btn:hover { background: var(--cinnabar); border-color: var(--cinnabar); }
+
+    /* Masthead */
+    .masthead {
+      height: 56px;
+      padding: 0 24px;
+      background: var(--paper);
+      border-bottom: 1px solid var(--line-strong);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+    .brand-title {
+      font-family: var(--font-serif);
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .brand-ver {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--cinnabar);
+      background: var(--cinnabar-wash);
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+    .masthead-actions { display: flex; gap: 10px; align-items: center; }
+
+    /* Data Source Bar */
+    .source-bar {
+      padding: 10px 24px;
+      background: var(--paper);
+      border-bottom: 1px solid var(--line-strong);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 54px;
+    }
+    .source-chips { display: flex; gap: 5px; flex-shrink: 0; }
+    .fmt-chip {
+      padding: 5px 12px;
+      font-size: 12.5px;
+      border-radius: 999px;
+      border: 1px solid var(--line-strong);
+      background: var(--paper-raised);
+      color: var(--ink-soft);
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.15s;
+    }
+    .fmt-chip:hover { border-color: var(--ink-soft); color: var(--ink); }
+    .fmt-chip.active {
+      background: var(--ink);
+      color: var(--paper-raised);
+      border-color: var(--ink);
+      font-weight: 600;
+    }
+
+    .context-zone {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .text-input, .select-input {
+      height: 34px;
+      padding: 0 12px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-sm);
+      background: var(--paper-raised);
+      color: var(--ink);
+      font-size: 13px;
+      font-family: var(--font-sans);
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .text-input:focus, .select-input:focus {
+      border-color: var(--cinnabar);
+      box-shadow: 0 0 0 2px var(--cinnabar-wash);
+    }
+
+    .secondary-button {
+      height: 32px;
+      padding: 0 12px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-sm);
+      background: var(--paper-raised);
+      color: var(--ink);
+      font-size: 12.5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .secondary-button:hover { border-color: var(--ink-soft); }
+
+    .split-btn-group {
+      position: relative;
+      display: inline-flex;
+      flex-shrink: 0;
+    }
+    .cta-button {
+      height: 34px;
+      background: var(--cinnabar);
+      color: #fffdf8;
+      border: none;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s;
+    }
+    .cta-button:hover { background: var(--cinnabar-soft); }
+    .cta-button:disabled { opacity: 0.65; cursor: not-allowed; }
+    .split-btn-main {
+      padding: 0 14px;
+      border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+    }
+    .split-btn-main.standalone {
+      border-radius: var(--radius-sm);
+    }
+    .split-btn-arrow {
+      padding: 0 9px;
+      border-left: 1px solid rgba(255, 253, 248, 0.25);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    }
+
+    .likes-group {
+      display: flex;
+      gap: 5px;
+      flex-shrink: 0;
+      align-items: center;
+      border-left: 1px solid var(--line);
+      padding-left: 12px;
+    }
+
+    /* Main Workspace Preview */
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      min-height: 0;
+    }
+    .sidebar {
+      border-right: 1px solid var(--line-strong);
+      background: var(--paper);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .sidebar-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--ink-soft);
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--line);
+    }
+    .feed-card {
+      background: var(--paper-raised);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      cursor: pointer;
+    }
+    .feed-card.active {
+      border-color: var(--cinnabar);
+      background: var(--cinnabar-wash);
+    }
+    .feed-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--ink-soft);
+      margin-bottom: 6px;
+    }
+    .feed-title {
+      font-family: var(--font-serif);
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 6px;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+    .badge-article { background: var(--amber-wash); color: var(--amber); }
+    .badge-jade { background: var(--jade-wash); color: var(--jade); }
+
+    .detail {
+      padding: 28px 36px;
+      background: var(--paper-raised);
+      overflow-y: auto;
+    }
+    .status-panel {
+      background: var(--paper-sunken);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      margin-bottom: 20px;
+    }
+    .status-panel h3 {
+      font-family: var(--font-serif);
+      font-size: 16px;
+      margin-bottom: 10px;
+    }
+    .log-list {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .log-entry {
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--paper-raised);
+      border-left: 3px solid var(--jade);
+    }
+    .log-entry.blocked { border-left-color: var(--cinnabar); background: var(--cinnabar-wash); color: var(--ink); }
+    .log-entry.info { border-left-color: var(--amber); background: var(--amber-wash); color: var(--ink); }
+
+    /* Global Toast */
+    .toast {
+      position: fixed;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-12px);
+      background: var(--ink);
+      color: #fffdf8;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      box-shadow: var(--shadow-soft);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 100;
+      max-width: 760px;
+      text-align: center;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    .toast.warn {
+      background: var(--cinnabar);
+    }
+  </style>
+</head>
+<body>
+  <!-- 原型演示快捷切换条 -->
+  <div class="proto-banner">
+    <span>📐 <strong>v0.1.7 M1 交互原型</strong> — 点击右侧快捷预设或直接在下方工具栏输入体验全部边界态</span>
+    <div class="presets">
+      <button class="preset-btn" onclick="runPreset('user-tweet-url')">1. 博主追踪贴推文链接（拦截）</button>
+      <button class="preset-btn" onclick="runPreset('user-profile-url')">2. 博主追踪贴主页链接（自动提取）</button>
+      <button class="preset-btn" onclick="runPreset('list-tweet-url')">3. X 列表贴推文链接（拦截）</button>
+      <button class="preset-btn" onclick="runPreset('search-tweet-url')">4. 全网搜索贴推文链接（按钮变单推态）</button>
+      <button class="preset-btn" onclick="runPreset('search-keyword')">5. 全网搜索关键词（常规态）</button>
+    </div>
+  </div>
+
+  <!-- Masthead -->
+  <header class="masthead">
+    <div class="brand">
+      <span class="brand-title">XTRACT</span>
+      <span class="brand-ver">v0.1.7</span>
+    </div>
+    <div class="masthead-actions">
+      <button class="secondary-button">⚙️ 设置</button>
+      <button class="secondary-button">★ 收藏 12</button>
+    </div>
+  </header>
+
+  <!-- StudioDataSourceBar -->
+  <section class="source-bar">
+    <div class="source-chips">
+      <div class="fmt-chip" data-src="following" onclick="switchSource('following')">关注流</div>
+      <div class="fmt-chip" data-src="recommended" onclick="switchSource('recommended')">推荐流</div>
+      <div class="fmt-chip active" data-src="user" onclick="switchSource('user')">博主追踪</div>
+      <div class="fmt-chip" data-src="lists" onclick="switchSource('lists')">X 列表</div>
+      <div class="fmt-chip" data-src="search" onclick="switchSource('search')">全网搜索</div>
+    </div>
+
+    <div class="context-zone" id="context-zone"></div>
+
+    <div class="likes-group">
+      <div class="fmt-chip active">全部</div>
+      <div class="fmt-chip">50+ 赞</div>
+      <div class="fmt-chip">200+ 赞</div>
+    </div>
+  </section>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <span id="sidebar-label">博主追踪 · 仅专栏模式 (article)</span>
+        <span class="badge badge-jade">SSR ~1s 快车道</span>
+      </div>
+      <div class="feed-card active">
+        <div class="feed-meta">
+          <span>@MoonInAI</span>
+          <span class="badge badge-article">📰 专栏文章</span>
+        </div>
+        <div class="feed-title">微信小绿书可能是最被低估的副业机会，我把从 0 到 1 全流程拆开了</div>
+        <div class="feed-meta" style="margin-bottom:0">
+          <span>❤️ 699 · 👁️ 15.4万</span>
+          <span>2026-10-06</span>
+        </div>
+      </div>
+      <div class="feed-card">
+        <div class="feed-meta">
+          <span>@3three_AI</span>
+          <span class="badge badge-article">📰 专栏文章</span>
+        </div>
+        <div class="feed-title">AI 美女账号，7 天涨粉 1000 的完整流水线，这套玩法拆开后只有 5 步</div>
+        <div class="feed-meta" style="margin-bottom:0">
+          <span>❤️ 669 · 👁️ 66.8万</span>
+          <span>2026-08-04</span>
+        </div>
+      </div>
+    </aside>
+
+    <section class="detail">
+      <div class="status-panel">
+        <h3>交互契约与调用追踪（实时反馈）</h3>
+        <div class="log-list" id="log-list">
+          <div class="log-entry info">就绪：点击上方预设场景，或手动切换数据源、粘贴链接并点击抓取按钮测试。</div>
+        </div>
+      </div>
+
+      <div class="status-panel" style="background: var(--paper);">
+        <h3>本版 4 项界面/行为契约摘要</h3>
+        <ul style="padding-left: 18px; font-size: 13.5px; color: var(--ink-soft); display: flex; flex-direction: column; gap: 6px;">
+          <li><strong>AC11.1 博主追踪守卫</strong>：贴单推 URL 0 秒拦截并提示切至「全网搜索」及正确 <code>@handle</code>；贴主页 URL（含 <code>/articles</code>）自动提取 handle 正常抓取。</li>
+          <li><strong>AC11.2 X 列表守卫</strong>：自定义列表框贴单推 URL 0 秒拦截，不再把推文 ID 误当 List ID 请求并误报「列表不存在」。</li>
+          <li><strong>AC11.3 全网搜索单推态自适应</strong>：检测到推文 URL 或 ≥5 位纯数字 ID 时，主按钮自动变为 <code>⚡ 抓取该篇推文</code> 并隐藏 <code>▾</code> 条数菜单；透传完整 URL 给后端。</li>
+          <li><strong>AC12.1–12.3 专栏直连快车道</strong>：仅抓专栏模式直连 <code>x.com/{handle}/articles</code>，优先纯 HTTP SSR 1 秒直出，超首屏再翻页，空态/不存在 5 秒早停。</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const state = {
+      source: 'user',
+      userInput: 'https://x.com/MoonInAI/status/2107314374067290367',
+      searchInput: '',
+      listMode: 'custom',
+      customListInput: '',
+      crawlLimit: 20,
+    };
+
+    const RESERVED_X_PATHS = new Set([
+      'i', 'home', 'explore', 'search', 'notifications', 'messages', 'settings', 'compose', 'intent'
+    ]);
+
+    function extractTweetIdFromQuery(q) {
+      const s = (q || '').trim();
+      const m = s.match(/\/status(?:es)?\/(\d{5,})/i) || s.match(/^(\d{5,})$/);
+      return m ? m[1] : undefined;
+    }
+
+    function parseTweetUrlAuthor(q) {
+      const m = (q || '').trim().match(/https?:\/\/(?:www\.)?(?:x|twitter)\.com\/([A-Za-z0-9_]{1,30})\/status(?:es)?\/(\d{5,})/i);
+      if (!m) return null;
+      return m[1].toLowerCase() === 'i' ? null : m[1];
+    }
+
+    function normalizeUserHandleInput(raw) {
+      const s = (raw || '').trim();
+      const m = s.match(/^https?:\/\/(?:www\.)?(?:x|twitter)\.com\/([A-Za-z0-9_]{1,30})(?:[/?#].*)?$/i);
+      if (m && !RESERVED_X_PATHS.has(m[1].toLowerCase())) return m[1];
+      return s.replace(/^@/, '').trim();
+    }
+
+    function validateUser(raw) {
+      const s = (raw || '').trim();
+      if (!s || s === '@') return { ok: false, message: '请输入要追踪的博主用户名（如 @username）' };
+      if (/\/status(?:es)?\/\d{5,}/i.test(s)) {
+        const author = parseTweetUrlAuthor(s);
+        return {
+          ok: false,
+          message: author
+            ? `检测到单篇推文链接，请切至「全网搜索」抓取；若要追踪该博主，请输入 @${author}`
+            : '检测到单篇推文链接，请切至「全网搜索」抓取；若要追踪博主，请输入博主用户名（如 @username）'
+        };
+      }
+      if (/\/i\/lists\/\d{5,}/i.test(s)) {
+        return { ok: false, message: '检测到 X 列表链接，请切至「X 列表」入口抓取' };
+      }
+      if (/^https?:\/\//i.test(s)) {
+        const m = s.match(/^https?:\/\/(?:www\.)?(?:x|twitter)\.com\/([A-Za-z0-9_]{1,30})(?:[/?#].*)?$/i);
+        if (!m || RESERVED_X_PATHS.has(m[1].toLowerCase())) {
+          return { ok: false, message: '请输入有效的博主用户名（如 @username）或博主主页链接' };
+        }
+      }
+      return { ok: true, handle: normalizeUserHandleInput(s) };
+    }
+
+    function validateList(raw) {
+      const s = (raw || '').trim();
+      if (!s) return { ok: false, message: '请选择或输入有效的 X 列表 ID 或链接' };
+      if (/\/status(?:es)?\/\d{5,}/i.test(s)) {
+        return { ok: false, message: '检测到单篇推文链接，请切至「全网搜索」抓取；此处需填写 X 列表链接（x.com/i/lists/...）或纯数字 List ID' };
+      }
+      const m = s.match(/\/lists\/(\d{5,})/i) || s.match(/^(\d{5,})$/);
+      if (!m) {
+        return { ok: false, message: '请输入有效的 X 列表链接（如 https://x.com/i/lists/123456）或纯数字 List ID' };
+      }
+      return { ok: true, listId: m[1] };
+    }
+
+    let toastTimer = null;
+    function showToast(msg, warn = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'toast show' + (warn ? ' warn' : '');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), warn ? 5000 : 3000);
+    }
+
+    function addLog(text, type = '') {
+      const list = document.getElementById('log-list');
+      const div = document.createElement('div');
+      div.className = 'log-entry ' + type;
+      div.textContent = `[${new Date().toLocaleTimeString('zh-CN', { hour12: false })}] ${text}`;
+      list.prepend(div);
+    }
+
+    function switchSource(src) {
+      state.source = src;
+      document.querySelectorAll('.source-chips .fmt-chip').forEach((el) => {
+        el.classList.toggle('active', el.dataset.src === src);
+      });
+      renderContext();
+    }
+
+    function renderContext() {
+      const zone = document.getElementById('context-zone');
+      if (state.source === 'user') {
+        zone.innerHTML = `
+          <input id="user-handle-input" class="text-input" style="flex:1" placeholder="🔍 输入【博主用户名或主页链接】" value="${state.userInput.replace(/"/g, '&quot;')}" oninput="state.userInput=this.value" />
+          <div class="split-btn-group">
+            <button class="cta-button split-btn-main" onclick="triggerCrawl()">🔄 抓取最新 ${state.crawlLimit} 条</button>
+            <button class="cta-button split-btn-arrow">▾</button>
+          </div>`;
+      } else if (state.source === 'lists') {
+        zone.innerHTML = `
+          <select class="select-input" style="max-width:220px" onchange="state.listMode=this.value;renderContext()">
+            <option value="custom" ${state.listMode === 'custom' ? 'selected' : ''}>+ 输入其他公开 List 链接...</option>
+            <option value="2100985900734062922" ${state.listMode !== 'custom' ? 'selected' : ''}>📑 AI 精选列表 (42人)</option>
+          </select>
+          ${state.listMode === 'custom' ? `<input id="custom-list-input" class="text-input" style="flex:1" placeholder="输入 List ID 或链接..." value="${state.customListInput.replace(/"/g, '&quot;')}" oninput="state.customListInput=this.value" />` : ''}
+          <button class="secondary-button">☁️ 同步</button>
+          <div class="split-btn-group">
+            <button class="cta-button split-btn-main" onclick="triggerCrawl()">🔄 抓取最新 ${state.crawlLimit} 条</button>
+            <button class="cta-button split-btn-arrow">▾</button>
+          </div>`;
+      } else if (state.source === 'search') {
+        const isSingle = Boolean(extractTweetIdFromQuery(state.searchInput));
+        zone.innerHTML = `
+          <input id="search-query-input" class="text-input" style="flex:1" placeholder="🔍 输入【关键词、推文链接或ID】即触发本地搜索" value="${state.searchInput.replace(/"/g, '&quot;')}" oninput="state.searchInput=this.value;updateSearchBtn()" />
+          <div class="split-btn-group" id="search-btn-group">
+            <button class="cta-button split-btn-main ${isSingle ? 'standalone' : ''}" onclick="triggerCrawl()">
+              <span id="label-crawl-search">${isSingle ? '⚡ 抓取该篇推文' : '🔄 抓取最新 ' + state.crawlLimit + ' 条'}</span>
+            </button>
+            ${isSingle ? '' : '<button class="cta-button split-btn-arrow">▾</button>'}
+          </div>`;
+      } else {
+        zone.innerHTML = `
+          <input class="text-input" style="flex:1" placeholder="🔍 输入【关键词】即触发本地搜索" />
+          <div class="split-btn-group">
+            <button class="cta-button split-btn-main" onclick="triggerCrawl()">🔄 抓取最新 ${state.crawlLimit} 条</button>
+            <button class="cta-button split-btn-arrow">▾</button>
+          </div>`;
+      }
+    }
+
+    function updateSearchBtn() {
+      const isSingle = Boolean(extractTweetIdFromQuery(state.searchInput));
+      const grp = document.getElementById('search-btn-group');
+      if (!grp) return;
+      grp.innerHTML = `
+        <button class="cta-button split-btn-main ${isSingle ? 'standalone' : ''}" onclick="triggerCrawl()">
+          <span id="label-crawl-search">${isSingle ? '⚡ 抓取该篇推文' : '🔄 抓取最新 ' + state.crawlLimit + ' 条'}</span>
+        </button>
+        ${isSingle ? '' : '<button class="cta-button split-btn-arrow">▾</button>'}`;
+    }
+
+    function triggerCrawl() {
+      if (state.source === 'user') {
+        const check = validateUser(state.userInput);
+        if (!check.ok) {
+          showToast(check.message, true);
+          addLog(`BLOCKED [博主追踪] 0 网络请求 — ${check.message}`, 'blocked');
+          return;
+        }
+        showToast(`⚡ SSR 快车道直连 https://x.com/${check.handle}/articles ...`);
+        addLog(`OK [博主追踪] 归一化 handle="${check.handle}" → GET https://x.com/${check.handle}/articles (SSR ~1s)`);
+      } else if (state.source === 'lists') {
+        const raw = state.listMode === 'custom' ? state.customListInput : state.listMode;
+        const check = validateList(raw);
+        if (!check.ok) {
+          showToast(check.message, true);
+          addLog(`BLOCKED [X 列表] 0 网络请求 — ${check.message}`, 'blocked');
+          return;
+        }
+        showToast(`🔄 正在抓取 X 列表 #${check.listId}...`);
+        addLog(`OK [X 列表] 解析 listId="${check.listId}" → 发起列表抓取`);
+      } else if (state.source === 'search') {
+        const q = state.searchInput.trim();
+        if (!q) {
+          showToast('请输入要搜索的关键词', true);
+          addLog('BLOCKED [全网搜索] 空关键词', 'blocked');
+          return;
+        }
+        const tid = extractTweetIdFromQuery(q);
+        if (tid) {
+          showToast(`⚡ 正在精准同步推文【${tid}】完整全文...`);
+          addLog(`OK [全网搜索 · 单推态] api.viewTweet("${q}", { forceRefresh: true }) — 完整 URL 透传`);
+        } else {
+          showToast(`🔄 正在全网实时搜索「${q}」...`);
+          addLog(`OK [全网搜索 · 关键词态] api.searchTweets("${q}") — 含 3-6s 空结果 DOM 早停`);
+        }
+      } else {
+        showToast(`🔄 正在抓取${state.source === 'following' ? '关注流' : '推荐流'}...`);
+        addLog(`OK [${state.source}] 正常时间线抓取`);
+      }
+    }
+
+    function runPreset(name) {
+      if (name === 'user-tweet-url') {
+        state.userInput = 'https://x.com/MoonInAI/status/2107314374067290367';
+        switchSource('user');
+        triggerCrawl();
+      } else if (name === 'user-profile-url') {
+        state.userInput = 'https://x.com/MoonInAI/articles';
+        switchSource('user');
+        triggerCrawl();
+      } else if (name === 'list-tweet-url') {
+        state.listMode = 'custom';
+        state.customListInput = 'https://x.com/3three_AI/status/2084641443008905561';
+        switchSource('lists');
+        triggerCrawl();
+      } else if (name === 'search-tweet-url') {
+        state.searchInput = 'https://x.com/MoonInAI/status/2107314374067290367';
+        switchSource('search');
+        addLog('UI 变化 [全网搜索]：检测到推文 URL → 主按钮自动切换为「⚡ 抓取该篇推文」，隐藏 ▾ 条数菜单', 'info');
+      } else if (name === 'search-keyword') {
+        state.searchInput = 'Claude Agent';
+        switchSource('search');
+        addLog('UI 变化 [全网搜索]：普通关键词 → 恢复「🔄 抓取最新 20 条 ▾」标准样式', 'info');
+      }
+    }
+
+    renderContext();
+  </script>
+</body>
+</html>
