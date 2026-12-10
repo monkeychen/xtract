@@ -7,9 +7,10 @@ import {
   extractTweetIdFromQuery,
   filterTweetsByKeyword,
   isAllSelected,
+  normalizeUserHandleInput,
   reduceStreamEvent,
-  resolveListId,
   validateCrawlTarget,
+  validateListTarget,
   type CrawlProgress,
   type DataSource,
 } from './logic.js';
@@ -125,11 +126,26 @@ export function useStudioData({
 
   // Live Crawl Progress State
   const [crawlProgress, setCrawlProgress] = useState<CrawlProgress | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = (msg: string) => {
+  const showToast = (msg: string, durationMs = 3000) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, durationMs);
   };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   const refreshBookmarkedCount = async () => {
     try {
@@ -504,25 +520,38 @@ export function useStudioData({
     const effectiveQuery = (overrideTarget !== undefined ? overrideTarget : searchQuery).trim();
     const effectiveUser = (overrideTarget !== undefined ? overrideTarget : userHandle).trim();
     const userGuard = validateCrawlTarget('user', effectiveUser);
+    let validatedListId = '';
 
     if (source === 'search') {
       const guard = validateCrawlTarget('search', effectiveQuery);
       if (!guard.ok) {
-        showToast(guard.message);
+        showToast(guard.message, 5000);
         setIsLoading(false);
         return;
       }
-      title = `正在全网实时搜索关键词「${effectiveQuery}」`;
+      const singleId = extractTweetIdFromQuery(effectiveQuery);
+      title = singleId
+        ? `正在精准同步推文【${singleId}】`
+        : `正在全网实时搜索关键词「${effectiveQuery}」`;
     } else if (source === 'user') {
       if (!userGuard.ok) {
-        showToast(userGuard.message);
+        showToast(userGuard.message, 5000);
         setIsLoading(false);
         return;
       }
-      title = `正在抓取博主 @${effectiveUser.replace(/^@/, '')} 的推文包`;
+      const normalizedHandle = normalizeUserHandleInput(effectiveUser);
+      title = `正在抓取博主 @${normalizedHandle} 的推文包`;
     } else if (source === 'recommended') {
       title = '正在从 X 官方流实时抓取推荐流';
     } else if (source === 'lists') {
+      const rawListInput = selectedList === 'custom' ? customListId.trim() : selectedList;
+      const listGuard = validateListTarget(rawListInput);
+      if (!listGuard.ok) {
+        showToast(listGuard.message, 5000);
+        setIsLoading(false);
+        return;
+      }
+      validatedListId = listGuard.listId;
       title = '正在从 X 列表实时抓取推文';
     }
 
@@ -569,7 +598,7 @@ export function useStudioData({
         const tweetId = extractTweetIdFromQuery(effectiveQuery);
         if (tweetId) {
           showToast(`正在精准同步推文【${tweetId}】完整全文...`);
-          const res = await api.viewTweet(tweetId, { forceRefresh: true, exportMd: true });
+          const res = await api.viewTweet(effectiveQuery, { forceRefresh: true, exportMd: true });
           fetchedCount = 1;
           insertedCount = 1;
           if (res?.tweet) {
@@ -581,24 +610,13 @@ export function useStudioData({
           insertedCount = res.count;
         }
       } else if (source === 'user') {
-        const handle = effectiveUser.replace(/^@/, '');
+        const handle = normalizeUserHandleInput(effectiveUser);
         const res = await api.fetchUser(handle, { limit: crawlLimit });
         fetchedCount = res.fetched;
         insertedCount = res.inserted;
         skippedCount = res.skipped;
       } else if (source === 'lists') {
-        let listId = selectedList;
-        if (selectedList === 'custom') {
-          listId = customListId.trim();
-        }
-        if (!listId) {
-          showToast('请选择或输入有效的 X 列表 ID 或链接');
-          setIsLoading(false);
-          setCrawlProgress(null);
-          clearTimeout(progressTimer);
-          return;
-        }
-        const cleanId = resolveListId(listId);
+        const cleanId = validatedListId;
 
         const res = await api.fetchList(cleanId, { limit: crawlLimit });
         fetchedCount = res.fetched;
@@ -637,10 +655,9 @@ export function useStudioData({
       // Reload local tweets for current data source and automatically select the first tweet
       let refreshedTweets: Tweet[] = [];
       if (source === 'lists') {
-        const cleanListId = selectedList === 'custom' ? customListId.match(/(\d{5,})/)?.[1] || customListId.trim() : selectedList;
-        refreshedTweets = await loadLocalTweets(50, 'lists', false, undefined, undefined, cleanListId);
+        refreshedTweets = await loadLocalTweets(50, 'lists', false, undefined, undefined, validatedListId);
       } else if (source === 'user') {
-        const h = (overrideTarget !== undefined ? overrideTarget : userHandle).trim().replace(/^@/, '');
+        const h = normalizeUserHandleInput(overrideTarget !== undefined ? overrideTarget : userHandle);
         refreshedTweets = await loadLocalTweets(50, 'user', false, undefined, h);
       } else if (source === 'search') {
         refreshedTweets = await loadLocalTweets(50, 'search', false, effectiveQuery);
@@ -668,7 +685,7 @@ export function useStudioData({
         percent: 100,
         error: err?.message || String(err),
       });
-      showToast(`抓取失败: ${err?.message || String(err)}`);
+      showToast(`抓取失败: ${err?.message || String(err)}`, 5000);
       setTimeout(() => {
         setCrawlProgress(null);
       }, 5000);

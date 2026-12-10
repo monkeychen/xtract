@@ -1,6 +1,11 @@
 import React from 'react';
 import type { XListInfo } from '../../types.js';
-import type { CrawlProgress, DataSource } from './logic.js';
+import {
+  extractTweetIdFromQuery,
+  normalizeUserHandleInput,
+  type CrawlProgress,
+  type DataSource,
+} from './logic.js';
 
 export interface StudioDataSourceBarProps {
   dataSource: DataSource;
@@ -254,7 +259,9 @@ export const StudioDataSourceBar: React.FC<StudioDataSourceBarProps> = ({
         )}
 
         {/* 容器 2: 全网搜索操作区 */}
-        {dataSource === 'search' && (
+        {dataSource === 'search' && (() => {
+          const isSingleTweetQuery = Boolean(extractTweetIdFromQuery(searchQuery));
+          return (
           <div id="zone-search" style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: 0 }}>
             <input
               id="search-query-input"
@@ -273,59 +280,68 @@ export const StudioDataSourceBar: React.FC<StudioDataSourceBarProps> = ({
             <div className="split-btn-group">
               <button
                 className="cta-button split-btn-main"
+                style={isSingleTweetQuery ? { borderRadius: 'var(--radius-sm)' } : undefined}
                 onClick={() => onCrawl('search')}
                 disabled={isLoading}
               >
                 <span id="label-crawl-search">
                   {isLoading && crawlProgress?.source === 'search'
                     ? '⏳ 正在抓取...'
-                    : `🔄 抓取最新 ${crawlLimit} 条`}
+                    : isSingleTweetQuery
+                      ? '⚡ 抓取该篇推文'
+                      : `🔄 抓取最新 ${crawlLimit} 条`}
                 </span>
               </button>
-              <button
-                className="cta-button split-btn-arrow"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenMenuChange(openMenu === 'search' ? null : 'search');
-                }}
-              >
-                <span>▾</span>
-              </button>
-              <div id="menu-search" className={`split-btn-menu ${openMenu === 'search' ? 'open' : ''}`}>
-                <div
-                  className={`split-btn-item ${crawlLimit === 20 ? 'active' : ''}`}
-                  onClick={() => {
-                    onCrawlLimitChange(20);
-                    onOpenMenuChange(null);
-                  }}
-                >
-                  <span>20 条 · 快速搜索 (~2秒)</span>
-                  <span className="limit-check">{crawlLimit === 20 ? '✓' : ''}</span>
-                </div>
-                <div
-                  className={`split-btn-item ${crawlLimit === 50 ? 'active' : ''}`}
-                  onClick={() => {
-                    onCrawlLimitChange(50);
-                    onOpenMenuChange(null);
-                  }}
-                >
-                  <span>50 条 · 汇总搜索 (~6秒)</span>
-                  <span className="limit-check">{crawlLimit === 50 ? '✓' : ''}</span>
-                </div>
-                <div
-                  className={`split-btn-item ${crawlLimit === 100 ? 'active' : ''}`}
-                  onClick={() => {
-                    onCrawlLimitChange(100);
-                    onOpenMenuChange(null);
-                  }}
-                >
-                  <span>100 条 · 深度调研 (~15秒)</span>
-                  <span className="limit-check">{crawlLimit === 100 ? '✓' : ''}</span>
-                </div>
-              </div>
+              {!isSingleTweetQuery && (
+                <>
+                  <button
+                    id="btn-search-limit-arrow"
+                    className="cta-button split-btn-arrow"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenMenuChange(openMenu === 'search' ? null : 'search');
+                    }}
+                  >
+                    <span>▾</span>
+                  </button>
+                  <div id="menu-search" className={`split-btn-menu ${openMenu === 'search' ? 'open' : ''}`}>
+                    <div
+                      className={`split-btn-item ${crawlLimit === 20 ? 'active' : ''}`}
+                      onClick={() => {
+                        onCrawlLimitChange(20);
+                        onOpenMenuChange(null);
+                      }}
+                    >
+                      <span>20 条 · 快速搜索 (~2秒)</span>
+                      <span className="limit-check">{crawlLimit === 20 ? '✓' : ''}</span>
+                    </div>
+                    <div
+                      className={`split-btn-item ${crawlLimit === 50 ? 'active' : ''}`}
+                      onClick={() => {
+                        onCrawlLimitChange(50);
+                        onOpenMenuChange(null);
+                      }}
+                    >
+                      <span>50 条 · 汇总搜索 (~6秒)</span>
+                      <span className="limit-check">{crawlLimit === 50 ? '✓' : ''}</span>
+                    </div>
+                    <div
+                      className={`split-btn-item ${crawlLimit === 100 ? 'active' : ''}`}
+                      onClick={() => {
+                        onCrawlLimitChange(100);
+                        onOpenMenuChange(null);
+                      }}
+                    >
+                      <span>100 条 · 深度调研 (~15秒)</span>
+                      <span className="limit-check">{crawlLimit === 100 ? '✓' : ''}</span>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {/* 容器 3: 博主追踪操作区 */}
         {dataSource === 'user' && (
@@ -335,12 +351,12 @@ export const StudioDataSourceBar: React.FC<StudioDataSourceBarProps> = ({
               className="text-input"
               style={{ flex: 1, minWidth: '160px', fontSize: '13px' }}
               type="text"
-              placeholder="🔍 输入【博主用户名或昵称】即触发本地搜索"
+              placeholder="🔍 输入【博主用户名、昵称或主页链接】即触发本地搜索"
               value={userHandle}
               onChange={(e) => onUserChange(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
-                  const clean = e.currentTarget.value.trim().replace(/^@/, '');
+                  const clean = normalizeUserHandleInput(e.currentTarget.value);
                   onReloadUser(clean);
                 }
               }}
