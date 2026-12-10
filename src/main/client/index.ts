@@ -186,6 +186,126 @@ export function shouldScrollListTimeline(params: {
   return true;
 }
 
+const RESERVED_X_PROFILE_PATHS = new Set([
+  'i',
+  'home',
+  'explore',
+  'search',
+  'notifications',
+  'messages',
+  'settings',
+  'compose',
+  'intent',
+]);
+
+/**
+ * 后端博主目标校验与归一化：拦截单推 URL / 列表 URL，提取主页 URL 中的纯 handle。
+ */
+export function parseUserTarget(input: string): string {
+  const s = (input || '').trim();
+  if (!s || s === '@') {
+    throw new Error('请提供有效的博主用户名（如 @username）或博主主页链接。');
+  }
+  if (/\/status(?:es)?\/\d{5,}/i.test(s)) {
+    throw new Error(
+      `检测到单篇推文链接 '${s}'，博主追踪仅用于拉取博主主页；抓取单篇推文请改用 --view "${s}" 或切至「全网搜索」入口。`
+    );
+  }
+  if (/\/i\/lists\/\d{5,}/i.test(s)) {
+    throw new Error(
+      `检测到 X 列表链接 '${s}'，请改用 --x-list "${s}" 或切至「X 列表」入口。`
+    );
+  }
+  if (/^https?:\/\//i.test(s)) {
+    const m = s.match(/^https?:\/\/(?:www\.)?(?:x|twitter)\.com\/([A-Za-z0-9_]{1,30})(?:[/?#].*)?$/i);
+    if (!m || RESERVED_X_PROFILE_PATHS.has(m[1].toLowerCase())) {
+      throw new Error(`无效的博主用户名或主页链接：'${s}'。`);
+    }
+    return m[1];
+  }
+  return s.replace(/^@/, '').trim();
+}
+
+/**
+ * 后端 X 列表目标校验与 ID 解析：拦截单推 URL 并给出 --view 指引。
+ */
+export function parseListTarget(listIdOrUrl: string): string {
+  const s = (listIdOrUrl || '').trim();
+  if (!s) {
+    throw new Error('请提供有效的 X 列表 ID 或列表链接（如 https://x.com/i/lists/123456）。');
+  }
+  if (/\/status(?:es)?\/\d{5,}/i.test(s)) {
+    throw new Error(
+      `检测到单篇推文链接 '${s}'，X 列表入口无法抓取单篇推文；请改用 --view "${s}" 或切至「全网搜索」入口。`
+    );
+  }
+  const m = s.match(/\/lists\/(\d{5,})/i) || s.match(/^(\d{5,})$/);
+  if (!m) {
+    throw new Error(`无效的列表 ID 或 URL：'${s}'，请输入 https://x.com/i/lists/... 或纯数字 List ID。`);
+  }
+  return m[1];
+}
+
+/**
+ * 按生效内容类型决定博主追踪目标页：
+ * 仅抓专栏文章（article）时直连 /{handle}/articles，避免在大量普通短推中捞针；
+ * 含 note / short 时访问 /{handle} 主页。
+ */
+export function resolveUserTimelineUrl(
+  cleanUser: string,
+  contentTypes: readonly TweetContentType[]
+): string {
+  if (contentTypes.length === 1 && contentTypes[0] === 'article') {
+    return `https://x.com/${cleanUser}/articles`;
+  }
+  return `https://x.com/${cleanUser}`;
+}
+
+/**
+ * 识别博主主页 / 专栏页 DOM 中的账号异常或空态提示，用于 5 秒内早停。
+ */
+export function detectUserProfileStatusText(
+  bodyText: string
+): 'not_found' | 'suspended' | 'empty_articles' | null {
+  const text = (bodyText || '').trim();
+  if (!text) return null;
+  if (
+    /this account doesn[’']t exist|account doesn[’']t exist|hmm\.\.\.this page doesn[’']t exist|该账号不存在|此账号不存在/i.test(
+      text
+    )
+  ) {
+    return 'not_found';
+  }
+  if (/account suspended|账号已被冻结|此账号已被冻结/i.test(text)) {
+    return 'suspended';
+  }
+  if (
+    /hasn[’']t written any articles|no articles yet|还没有发布任何文章|暂无文章/i.test(text)
+  ) {
+    return 'empty_articles';
+  }
+  return null;
+}
+
+/**
+ * 博主主页 / 专栏页滚动翻页的停止判据：
+ *   1. 已捕获符合条件的去重条数 ≥ limit
+ *   2. 连续 2 轮滚动无新增条数（已触底）
+ *   3. 达到最大轮数硬上限
+ */
+export function shouldContinueUserScroll(params: {
+  capturedCount: number;
+  limit: number;
+  stagnantRounds: number;
+  round: number;
+  maxRounds: number;
+}): boolean {
+  if (params.capturedCount >= params.limit) return false;
+  if (params.stagnantRounds >= 2) return false;
+  if (params.round > params.maxRounds) return false;
+  return true;
+}
+
 export interface FetchTimelineOptions {
   limit?: number;
   maxPages?: number;
@@ -884,6 +1004,43 @@ export class XClient {
     return limit ? allTweets.slice(0, limit) : allTweets;
   }
 
+  /**
+   * 纯 HTTP SSR 时间线首屏直取（零浏览器窗口、~1 秒完成）。
+   * 网络或状态异常时静默返回空数组，交由调用方平滑降级到隐藏会话。
+   */
+  protected async fetchTimelineViaHttpSsr(
+    targetUrl: string,
+    timeoutMs: number
+  ): Promise<Tweet[]> {
+    const cookieHeader = buildXCookieHeader();
+    const proxyUrl = Config.HTTP_PROXY;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, 15000));
+    try {
+      const { fetch: undiciFetch, ProxyAgent } = await import('undici');
+      const fetchOpts: Record<string, unknown> = {
+        headers: {
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          ...(cookieHeader ? { Cookie: cookieHeader } : {}),
+        },
+        redirect: 'follow',
+        signal: controller.signal,
+      };
+      if (proxyUrl && !isLoopbackHost(targetUrl)) {
+        fetchOpts.dispatcher = new ProxyAgent(proxyUrl);
+      }
+
+      const res = await undiciFetch(targetUrl, fetchOpts as any);
+      if (!res.ok) return [];
+      const html = await res.text();
+      return extractSsrTimelineTweetsFromHtml(html);
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async fetchUserTimeline(username: string, options?: FetchUserOptions): Promise<Tweet[]> {
     if (!Config.hasXCredentials()) {
       throw new Error(
@@ -892,51 +1049,61 @@ export class XClient {
       );
     }
 
-    const cleanUser = username.replace(/^@/, '').trim();
+    const cleanUser = parseUserTarget(username);
     const limit = options?.limit || 20;
-    const pageDelay = options?.pageDelay || 2.0;
+    const pageDelay = options?.pageDelay || 1.8;
     const timeout = options?.timeout || this.timeoutSeconds;
     const timeoutMs = timeout * 1000;
     const contentTypes = resolveContentTypes(options);
+    const targetUrl = resolveUserTimelineUrl(cleanUser, contentTypes);
+    const isArticlesTab = targetUrl.endsWith('/articles');
+
+    const seenIds = new Set<string>();
+    const allTweets: Tweet[] = [];
+    const appendMatched = (batch: Tweet[]): number => {
+      let added = 0;
+      for (const t of batch) {
+        if (!t?.tweet_id || seenIds.has(t.tweet_id)) continue;
+        seenIds.add(t.tweet_id);
+        if (matchesContentTypes(t, contentTypes)) {
+          allTweets.push(t);
+          added++;
+        }
+      }
+      return added;
+    };
 
     process.stderr.write(
-      `⏳ 正在通过推特双轨机制拉取博主 @${cleanUser} 的最新推文（目标 ${limit} 篇）...\n`
+      `⏳ 开始拉取博主 @${cleanUser} 的最新${isArticlesTab ? '专栏文章' : '推文'}（目标 ${limit} 篇）...\n`
     );
 
-    // 轨道 1：官方实时搜索流 (SearchTimeline: from:username)
-    // 优势：极速（3~5秒）、推特边缘直接下发推文数据、彻底绕过博主个人主页 18+ UI chunks 的水合瓶颈
-    try {
-      process.stderr.write(`🌐 [双轨-主轨] 正在通过推特实时搜索流检索 @${cleanUser} 的推文...\n`);
-      const searchTweets = await this.fetchSearchTimeline(`from:${cleanUser}`, {
-        searchType: 'live',
-        limit: Math.max(limit, 20),
-        pageDelay,
-        timeout: Math.min(timeout, 25),
-        contentTypes,
-      });
+    // 快车道：纯 HTTP SSR 1 秒首屏直取（零浏览器窗口）
+    process.stderr.write(`⚡ 正在通过高速 SSR 通道直取 ${targetUrl}...\n`);
+    const ssrFastTweets = await this.fetchTimelineViaHttpSsr(targetUrl, Math.min(timeoutMs, 15000));
+    appendMatched(ssrFastTweets);
 
-      const matched = searchTweets.filter(
-        (t) =>
-          t.author_username.toLowerCase() === cleanUser.toLowerCase() &&
-          matchesContentTypes(t, contentTypes)
-      );
-
-      if (matched.length > 0) {
-        process.stderr.write(
-          `✓ [双轨-主轨] 成功获取到 ${matched.length} 条 @${cleanUser} 的推文\n`
-        );
-        return matched.slice(0, limit);
-      }
-      process.stderr.write(`ℹ️ [双轨-主轨] 搜索流未命中推文，自动平滑切换至博主主页兜底抓取...\n`);
-    } catch (err: any) {
+    if (allTweets.length >= limit) {
       process.stderr.write(
-        `⚠️ [双轨-主轨] 实时流检索提示: ${err?.message || err}，切换至博主主页兜底...\n`
+        `✓ [SSR 快车道] 已秒级获取 ${allTweets.length} 条 @${cleanUser} 的内容\n`
+      );
+      return allTweets.slice(0, limit);
+    }
+
+    if (allTweets.length > 0) {
+      process.stderr.write(
+        `ℹ️ [SSR 快车道] 首屏获取 ${allTweets.length}/${limit} 篇，启动后台隐藏窗口翻页补齐...\n`
+      );
+    } else {
+      process.stderr.write(
+        `🌐 正在打开博主页面 ${targetUrl} 并监听推文流...\n`
       );
     }
 
-    // 轨道 2：个人主页兜底抓取 (UserTimeline Fallback)
+    // 翻页补齐 / 兜底：使用隐藏窗口访问同一目标页（含 5 秒账号异常/空态早停与动态翻页）
     const capturedInstructions: any[][] = [];
-    const ssrTweets: Tweet[] = [];
+    const hiddenSsrTweets: Tweet[] = [];
+    let profileError: 'not_found' | 'suspended' | null = null;
+    let emptyArticlesDetected = false;
     const crawlSession = await this.openCrawlSession(timeoutMs);
 
     try {
@@ -945,11 +1112,18 @@ export class XClient {
       page.on('response', async (res: InterceptedResponse) => {
         const url = res.url();
         const contentType = res.headers()['content-type'] || '';
-        if (res.status() === 200 && contentType.includes('text/html') && url.toLowerCase().includes(`/${cleanUser.toLowerCase()}`)) {
+        if (
+          res.status() === 200 &&
+          contentType.includes('text/html') &&
+          url.toLowerCase().includes(`/${cleanUser.toLowerCase()}`)
+        ) {
           try {
             const html = await res.text();
             const parsed = extractSsrTimelineTweetsFromHtml(html);
-            if (parsed.length > 0) ssrTweets.push(...parsed);
+            if (parsed.length > 0) {
+              hiddenSsrTweets.push(...parsed);
+              appendMatched(parsed);
+            }
           } catch {
             // ignore
           }
@@ -968,6 +1142,7 @@ export class XClient {
             const inst = extractTimelineInstructions(data);
             if (inst.length > 0) {
               capturedInstructions.push(inst);
+              appendMatched(parseTimelineInstructions(inst));
             }
           } catch {
             // ignore
@@ -975,52 +1150,82 @@ export class XClient {
         }
       });
 
-      const userUrl = `https://x.com/${cleanUser}`;
-      process.stderr.write(`🌐 [双轨-备轨] 正在打开博主主页 ${userUrl} 并监听推文流...\n`);
-      await this.safeNavigate(page, userUrl, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+      await this.safeNavigate(page, targetUrl, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
 
-      // Wait for initial batch with gentle scroll assist
-      for (let i = 0; i < Math.max(20, timeout); i++) {
+      // 首批响应等待（含 5 秒内账号不存在/封禁/无文章空态早停）
+      const initialWaitSec = Math.min(18, Math.max(8, timeout));
+      for (let i = 0; i < initialWaitSec; i++) {
+        if (capturedInstructions.length > 0 || hiddenSsrTweets.length > 0) break;
         await new Promise((r) => setTimeout(r, 1000));
-        if (capturedInstructions.length > 0 || ssrTweets.length > 0) break;
-        if (i % 4 === 0) {
+        if (capturedInstructions.length > 0 || hiddenSsrTweets.length > 0) break;
+
+        if (i >= 1) {
+          const domState = await page
+            .evaluate(() => ({
+              bodyText: document.body?.innerText || '',
+              hasTweets: document.querySelectorAll('[data-testid="tweet"], article').length > 0,
+            }))
+            .catch(() => ({ bodyText: '', hasTweets: false }));
+
+          const status = detectUserProfileStatusText(domState?.bodyText || '');
+          if (status === 'not_found' || status === 'suspended') {
+            profileError = status;
+            break;
+          }
+          if (status === 'empty_articles' && !domState?.hasTweets) {
+            emptyArticlesDetected = true;
+            break;
+          }
+          if (domState?.hasTweets && i >= 4) {
+            break;
+          }
+        }
+
+        if (i % 4 === 2) {
           await page.evaluate(() => window.scrollBy(0, 1500)).catch(() => {});
         }
       }
 
-      // Paginate if more than 20
-      const pagesNeeded = Math.max(1, Math.ceil(limit / 20));
-      for (let pIdx = 1; pIdx < pagesNeeded; pIdx++) {
-        process.stderr.write(`📜 正在向下滚动加载第 ${pIdx + 1} 页...\n`);
-        await page.evaluate(() => window.scrollBy(0, 2500)).catch(() => {});
-        await new Promise((r) => setTimeout(r, pageDelay * 1000));
+      if (profileError === 'not_found') {
+        throw new Error(`博主 @${cleanUser} 不存在，请检查用户名拼写是否正确。`);
+      }
+      if (profileError === 'suspended') {
+        throw new Error(`博主 @${cleanUser} 账号已被冻结，无法抓取推文。`);
       }
 
-      await new Promise((r) => setTimeout(r, 2000));
+      // 动态翻页补齐：未达 limit 且未检测到空态时继续向下滚动
+      if (!emptyArticlesDetected && allTweets.length < limit) {
+        const maxRounds = Math.max(2, Math.ceil(limit / 12) + 3);
+        let lastCount = allTweets.length;
+        let stagnantRounds = 0;
+
+        for (
+          let round = 1;
+          shouldContinueUserScroll({
+            capturedCount: allTweets.length,
+            limit,
+            stagnantRounds,
+            round,
+            maxRounds,
+          });
+          round++
+        ) {
+          process.stderr.write(
+            `📜 已捕获 ${allTweets.length}/${limit} 篇，继续向下滚动加载第 ${round + 1} 屏...\n`
+          );
+          await page.evaluate(() => window.scrollBy(0, 2800)).catch(() => {});
+          await new Promise((r) => setTimeout(r, pageDelay * 1000));
+
+          if (allTweets.length === lastCount) {
+            stagnantRounds++;
+          } else {
+            stagnantRounds = 0;
+          }
+          lastCount = allTweets.length;
+        }
+      }
     } finally {
       await crawlSession.close();
-    }
-
-    const seenIds = new Set<string>();
-    const allTweets: Tweet[] = [];
-    for (const t of ssrTweets) {
-      if (!seenIds.has(t.tweet_id)) {
-        seenIds.add(t.tweet_id);
-        if (matchesContentTypes(t, contentTypes)) {
-          allTweets.push(t);
-        }
-      }
-    }
-    for (const instList of capturedInstructions) {
-      const batch = parseTimelineInstructions(instList);
-      for (const t of batch) {
-        if (!seenIds.has(t.tweet_id)) {
-          seenIds.add(t.tweet_id);
-          if (matchesContentTypes(t, contentTypes)) {
-            allTweets.push(t);
-          }
-        }
-      }
     }
 
     return allTweets.slice(0, limit);
@@ -1034,12 +1239,7 @@ export class XClient {
       );
     }
 
-    const match = listIdOrUrl.match(/(\d{5,})/);
-    if (!match) {
-      throw new Error(`无效的列表 ID 或 URL：'${listIdOrUrl}'。`);
-    }
-
-    const listId = match[1];
+    const listId = parseListTarget(listIdOrUrl);
     const targetUrl = `https://x.com/i/lists/${listId}`;
     const limit = options?.limit || 20;
     const pageDelay = options?.pageDelay || 2.0;
