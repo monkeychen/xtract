@@ -212,7 +212,7 @@ export function ensureCliWindowCloseGuard(
 
 | 原型视图 / 控件 | 对应实现组件 / ID | 覆盖 F / AC | 交互与视觉规范 |
 | :--- | :--- | :--- | :--- |
-| 博主追踪输入单推 URL 的拦截 Toast | `StudioView` Toast + `useStudioData.handleCrawl('user')` | AC11.1 | 点击「🔄 抓取最新 20 条」后 0 延迟弹出全局浮层提示（停留 5 秒，带定时器防抖）：`检测到单篇推文链接，请切至「全网搜索」抓取；若要追踪该博主，请输入 @MoonInAI`，不进入加载进度条、不发起网络请求 |
+| 博主追踪输入单推 URL 的拦截 Toast | `StudioView` Toast (`#toast-message`) + `useStudioData.handleCrawl('user')` | AC11.1 | 点击「🔄 抓取最新 20 条」后 0 延迟在**顶部 Masthead 中央留白区**（`top: 16px`, `left: 50%`, `pointer-events: none`，绝不遮挡第二行工具栏按钮）弹出提示（停留 5 秒，带定时器防抖）：`检测到单篇推文链接，请切至「全网搜索」抓取；若要追踪该博主，请输入 @MoonInAI`，不进入加载进度条、不发起网络请求 |
 | 博主追踪输入主页链接自动提取 | `StudioDataSourceBar` (`#user-handle-input`) + `useStudioData` | AC11.1 | 输入 `https://x.com/MoonInAI/articles` 点击抓取，自动归一化为 `MoonInAI` 发起追踪 |
 | X 列表自定义输入单推 URL 的拦截 Toast | `StudioDataSourceBar` (`#custom-list-input`) + `useStudioData.handleCrawl('lists')` | AC11.2 | 点击「🔄 抓取最新 20 条」后 0 延迟弹出提示（停留 5 秒，带定时器防抖）：`检测到单篇推文链接，请切至「全网搜索」抓取；此处需填写 X 列表链接（x.com/i/lists/...）或纯数字 List ID`，不发起网络请求 |
 | 全网搜索单推态自适应按钮 | `StudioDataSourceBar` (`#zone-search` / `#label-crawl-search`) | AC11.3 | 关键词态显示「`🔄 抓取最新 20 条` + `▾` 箭头」；粘贴推文 URL 或 5 位以上纯数字 ID 后主按钮立即切换为「`⚡ 抓取该篇推文`」（独立完整圆角，隐藏 `▾` 箭头与数量菜单），朱砂主色 `--cinnabar` 保持一致 |

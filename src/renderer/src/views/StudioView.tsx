@@ -51,23 +51,28 @@ export const StudioView: React.FC<StudioViewProps> = ({
 
   return (
     <main id="view-studio" className="view-container active">
-      {/* Toast Notification */}
+      {/* Toast Notification：置顶于 Masthead 中央留白区，不遮挡下方工具栏与操作按钮 */}
       {toastMessage && (
         <div
           id="toast-message"
           role="status"
           style={{
             position: 'fixed',
-            top: '76px',
-            right: '24px',
+            top: '16px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            maxWidth: 'min(640px, calc(100vw - 440px))',
             background: 'var(--ink)',
             color: 'var(--paper)',
-            padding: '10px 16px',
+            padding: '9px 16px',
             borderRadius: '6px',
             fontSize: '12.5px',
+            lineHeight: 1.45,
             zIndex: 1000,
-            boxShadow: '0 4px 16px rgba(0,0,0,0.2)',
+            boxShadow: '0 4px 16px rgba(0,0,0,0.18)',
             whiteSpace: 'pre-line',
+            textAlign: 'center',
+            pointerEvents: 'none',
           }}
         >
           {toastMessage}

@@ -1509,9 +1509,16 @@ describe('GUI Workbench E2E Automated Tests (Real IPC & Zero-Mock Contract)', ()
       () => (window as any).__recordedCalls.fetchUserCalls.length
     );
     expect(userCallsAfterBlock).toBe(userCallsBefore);
-    const userToast = (await page.locator('[role="status"]').textContent()) || '';
+    const userToastEl = page.locator('#toast-message');
+    const userToast = (await userToastEl.textContent()) || '';
     expect(userToast).toContain('全网搜索');
     expect(userToast).toContain('@MoonInAI');
+    // Toast sits in top Masthead whitespace and MUST NOT overlap the action toolbar button
+    const toastBox = await userToastEl.boundingBox();
+    const userCrawlBtnBox = await page.locator('#zone-user .split-btn-main').boundingBox();
+    expect(toastBox).not.toBeNull();
+    expect(userCrawlBtnBox).not.toBeNull();
+    expect(toastBox!.y + toastBox!.height).toBeLessThanOrEqual(userCrawlBtnBox!.y);
 
     // 2. User source: pasting a profile URL (including /articles) normalizes handle to MoonInAI
     await page.locator('#user-handle-input').fill('https://x.com/MoonInAI/articles');

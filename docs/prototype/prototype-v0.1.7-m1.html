@@ -309,23 +309,24 @@
     .log-entry.blocked { border-left-color: var(--cinnabar); background: var(--cinnabar-wash); color: var(--ink); }
     .log-entry.info { border-left-color: var(--amber); background: var(--amber-wash); color: var(--ink); }
 
-    /* Global Toast */
+    /* Global Toast：置顶于 Masthead 中央留白区，绝不遮挡下方工具栏操作按钮 */
     .toast {
       position: fixed;
-      top: 72px;
+      top: 46px;
       left: 50%;
-      transform: translateX(-50%) translateY(-12px);
+      transform: translateX(-50%) translateY(-10px);
       background: var(--ink);
       color: #fffdf8;
-      padding: 10px 18px;
-      border-radius: 999px;
-      font-size: 13px;
+      padding: 9px 16px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      line-height: 1.45;
       box-shadow: var(--shadow-soft);
       opacity: 0;
       pointer-events: none;
       transition: all 0.2s ease;
       z-index: 100;
-      max-width: 760px;
+      max-width: min(640px, calc(100vw - 440px));
       text-align: center;
     }
     .toast.show {
