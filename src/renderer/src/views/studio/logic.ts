@@ -309,10 +309,40 @@ export function computePages(limit: number): number {
   return Math.max(1, Math.ceil(limit / 20));
 }
 
+const RESERVED_X_PATHS = new Set([
+  'i',
+  'home',
+  'explore',
+  'search',
+  'notifications',
+  'messages',
+  'settings',
+  'compose',
+  'intent',
+]);
+
+const TWEET_STATUS_URL_RE = /\/status(?:es)?\/(\d{5,})/i;
+const TWEET_URL_AUTHOR_RE =
+  /https?:\/\/(?:www\.)?(?:x|twitter)\.com\/([A-Za-z0-9_]{1,30})\/status(?:es)?\/(\d{5,})/i;
+const X_LIST_URL_RE = /\/i\/lists\/(\d{5,})/i;
+const X_PROFILE_URL_RE =
+  /^https?:\/\/(?:www\.)?(?:x|twitter)\.com\/([A-Za-z0-9_]{1,30})(?:[/?#].*)?$/i;
+
 /** 从搜索词或 URL 中提取推文 ID；无匹配返回 undefined。 */
 export function extractTweetIdFromQuery(query: string): string | undefined {
-  const m = query.match(/status\/(\d{5,})/) || query.match(/^(\d{5,})$/);
+  const s = query.trim();
+  const m = s.match(TWEET_STATUS_URL_RE) || s.match(/^(\d{5,})$/);
   return m ? m[1] : undefined;
+}
+
+/** 将博主用户名或主页 URL 归一化为纯 handle（去除 @ 与子路径）。 */
+export function normalizeUserHandleInput(raw: string): string {
+  const s = raw.trim();
+  const m = s.match(X_PROFILE_URL_RE);
+  if (m && !RESERVED_X_PATHS.has(m[1].toLowerCase())) {
+    return m[1];
+  }
+  return s.replace(/^@/, '').trim();
 }
 
 /** 从列表 ID 或列表 URL 中解析出纯数字列表 ID。 */
@@ -321,20 +351,66 @@ export function resolveListId(raw: string): string {
   return m ? m[1] : raw;
 }
 
+/** 校验并提取 X 列表目标：拦截单推链接与非法输入，返回合法 List ID。 */
+export function validateListTarget(
+  raw: string
+): { ok: true; listId: string } | { ok: false; message: string } {
+  const s = raw.trim();
+  if (!s) {
+    return { ok: false, message: '请选择或输入有效的 X 列表 ID 或链接' };
+  }
+  if (TWEET_STATUS_URL_RE.test(s)) {
+    return {
+      ok: false,
+      message:
+        '检测到单篇推文链接，请切至「全网搜索」抓取；此处需填写 X 列表链接（x.com/i/lists/...）或纯数字 List ID',
+    };
+  }
+  const m = s.match(/\/lists\/(\d{5,})/i) || s.match(/^(\d{5,})$/);
+  if (!m) {
+    return {
+      ok: false,
+      message: '请输入有效的 X 列表链接（如 https://x.com/i/lists/123456）或纯数字 List ID',
+    };
+  }
+  return { ok: true, listId: m[1] };
+}
+
 /**
  * 抓取目标合法性校验。
  * 仅对 search / user 两个需要用户输入的源做校验；
- * following 恒有效，lists 的 ID 校验由 handleCrawl 内的空值分支单独处理。
+ * following 恒有效，lists 的 ID 校验由 validateListTarget 在 handleCrawl 内单独处理。
  */
 export function validateCrawlTarget(
   source: DataSource,
   target: string
 ): { ok: true } | { ok: false; message: string } {
+  const trimmed = target.trim();
   if (source === 'search') {
-    if (!target.trim()) return { ok: false, message: '请输入要搜索的关键词' };
+    if (!trimmed) return { ok: false, message: '请输入要搜索的关键词' };
   } else if (source === 'user') {
-    if (!target.trim().replace(/^@/, '')) {
+    if (!trimmed.replace(/^@/, '')) {
       return { ok: false, message: '请输入要追踪的博主用户名（如 @username）' };
+    }
+    if (TWEET_STATUS_URL_RE.test(trimmed)) {
+      const authorMatch = trimmed.match(TWEET_URL_AUTHOR_RE);
+      const author =
+        authorMatch && authorMatch[1].toLowerCase() !== 'i' ? authorMatch[1] : null;
+      return {
+        ok: false,
+        message: author
+          ? `检测到单篇推文链接，请切至「全网搜索」抓取；若要追踪该博主，请输入 @${author}`
+          : '检测到单篇推文链接，请切至「全网搜索」抓取；若要追踪博主，请输入博主用户名（如 @username）',
+      };
+    }
+    if (X_LIST_URL_RE.test(trimmed)) {
+      return { ok: false, message: '检测到 X 列表链接，请切至「X 列表」入口抓取' };
+    }
+    if (/^https?:\/\//i.test(trimmed)) {
+      const profileMatch = trimmed.match(X_PROFILE_URL_RE);
+      if (!profileMatch || RESERVED_X_PATHS.has(profileMatch[1].toLowerCase())) {
+        return { ok: false, message: '请输入有效的博主用户名（如 @username）或博主主页链接' };
+      }
     }
   }
   return { ok: true };

@@ -2,8 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   computePages,
   extractTweetIdFromQuery,
+  normalizeUserHandleInput,
   resolveListId,
   validateCrawlTarget,
+  validateListTarget,
 } from '../src/renderer/src/views/studio/logic.js';
 
 // ============================================================================
@@ -32,6 +34,9 @@ describe('computePages (抓取条数→分页数 §2.7)', () => {
 describe('extractTweetIdFromQuery (精准单推文识别 §2.7)', () => {
   it('should extract the id from a full status URL', () => {
     expect(extractTweetIdFromQuery('https://x.com/karpathy/status/1234567890123456789')).toBe(
+      '1234567890123456789'
+    );
+    expect(extractTweetIdFromQuery('https://twitter.com/karpathy/statuses/1234567890123456789?s=20')).toBe(
       '1234567890123456789'
     );
   });
@@ -103,5 +108,87 @@ describe('validateCrawlTarget (抓取目标合法性守卫 §2.7)', () => {
     // 这两个源的目标校验各自在 handleCrawl 内单独处理，不并入本函数
     expect(validateCrawlTarget('following', '')).toEqual({ ok: true });
     expect(validateCrawlTarget('lists', '')).toEqual({ ok: true });
+  });
+
+  it('should reject a tweet status URL in user source and suggest search tab & @handle (AC11.1)', () => {
+    const res = validateCrawlTarget('user', 'https://x.com/MoonInAI/status/2107314374067290367');
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.message).toContain('全网搜索');
+      expect(res.message).toContain('@MoonInAI');
+    }
+  });
+
+  it('should reject an /i/status/ tweet URL in user source without suggesting @i (AC11.1)', () => {
+    const res = validateCrawlTarget('user', 'https://x.com/i/status/2107314374067290367');
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.message).toContain('全网搜索');
+      expect(res.message).not.toContain('@i');
+    }
+  });
+
+  it('should reject an X list URL in user source and suggest lists tab (AC11.1)', () => {
+    const res = validateCrawlTarget('user', 'https://x.com/i/lists/1838848123456789012');
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.message).toContain('X 列表');
+    }
+  });
+
+  it('should reject invalid external or reserved x.com URLs in user source (AC11.1)', () => {
+    expect(validateCrawlTarget('user', 'https://x.com/home').ok).toBe(false);
+    expect(validateCrawlTarget('user', 'https://example.com/foo').ok).toBe(false);
+  });
+
+  it('should accept profile URLs in user source (including /articles and query params) (AC11.1)', () => {
+    expect(validateCrawlTarget('user', 'https://x.com/MoonInAI')).toEqual({ ok: true });
+    expect(validateCrawlTarget('user', 'https://x.com/3three_AI/articles')).toEqual({ ok: true });
+    expect(validateCrawlTarget('user', 'https://twitter.com/sama?s=20')).toEqual({ ok: true });
+  });
+});
+
+describe('normalizeUserHandleInput (博主输入归一化 AC11.1)', () => {
+  it('should strip leading @ and whitespace for handles', () => {
+    expect(normalizeUserHandleInput(' @MoonInAI ')).toBe('MoonInAI');
+    expect(normalizeUserHandleInput('3three_AI')).toBe('3three_AI');
+  });
+
+  it('should extract handle from profile URLs including subpaths and query strings', () => {
+    expect(normalizeUserHandleInput('https://x.com/MoonInAI')).toBe('MoonInAI');
+    expect(normalizeUserHandleInput('https://x.com/3three_AI/articles')).toBe('3three_AI');
+    expect(normalizeUserHandleInput('https://twitter.com/sama?s=20')).toBe('sama');
+  });
+});
+
+describe('validateListTarget (X 列表输入守卫 AC11.2)', () => {
+  it('should reject empty list input', () => {
+    expect(validateListTarget('').ok).toBe(false);
+    expect(validateListTarget('   ').ok).toBe(false);
+  });
+
+  it('should reject a tweet status URL and guide user to search tab', () => {
+    const res = validateListTarget('https://x.com/3three_AI/status/2084641443008905561');
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.message).toContain('全网搜索');
+    }
+  });
+
+  it('should reject non-list URLs and non-numeric strings', () => {
+    expect(validateListTarget('https://x.com/MoonInAI').ok).toBe(false);
+    expect(validateListTarget('ai-list').ok).toBe(false);
+    expect(validateListTarget('1234').ok).toBe(false);
+  });
+
+  it('should accept valid list URLs and bare numeric list IDs', () => {
+    expect(validateListTarget('https://x.com/i/lists/1838848123456789012')).toEqual({
+      ok: true,
+      listId: '1838848123456789012',
+    });
+    expect(validateListTarget('2100985900734062922')).toEqual({
+      ok: true,
+      listId: '2100985900734062922',
+    });
   });
 });
