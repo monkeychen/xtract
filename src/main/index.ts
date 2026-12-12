@@ -676,6 +676,9 @@ if (isCLI) {
     const path = await import('node:path');
     const { fileURLToPath } = await import('node:url');
 
+    // 禁用非代理 WebRTC UDP 探针，消除 stun.l.google.com (-105) 噪声日志并防止泄露本地 IP
+    app.commandLine?.appendSwitch?.('force-webrtc-ip-handling-policy', 'disable_non_proxied_udp');
+
     // 在 app.whenReady() 前声明受控本地媒体特权协议，启用 stream: true 以支持 <video> Range 拖动
     if (typeof protocol?.registerSchemesAsPrivileged === 'function') {
       protocol.registerSchemesAsPrivileged([

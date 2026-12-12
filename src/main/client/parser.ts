@@ -977,6 +977,48 @@ export function parseTrendsFromGraphQL(payload: any): TrendTopic[] {
 /**
  * Extracts X Lists from GraphQL responses (ListsManagementPageTimeline, Lists, etc.)
  */
+/**
+ * 从 X 新版 x-web 列表对象的本地化文案（如 "9 位成员"、"1.2万 位成员"、"27 Members"、"1,234 members"、"1.5K members"）
+ * 中解析成员人数。无法解析时返回 undefined。
+ */
+export function parseMemberCountFromContext(ctx: unknown): number | undefined {
+  if (typeof ctx !== 'string') return undefined;
+  const s = ctx.trim();
+  if (!s) return undefined;
+  const m = s.match(/([\d,]+(?:\.\d+)?)(?:\s*(万)|([km])(?![a-zA-Z]))?/i);
+  if (!m) return undefined;
+  const base = parseFloat(m[1].replace(/,/g, ''));
+  if (!Number.isFinite(base)) return undefined;
+  const unit = (m[2] || m[3] || '').toLowerCase();
+  if (unit === '万') return Math.round(base * 10000);
+  if (unit === 'k') return Math.round(base * 1000);
+  if (unit === 'm') return Math.round(base * 1000000);
+  return Math.round(base);
+}
+
+/**
+ * 从 SSR 载荷数组中提取当前已认证登录用户（viewer）信息，用于避免过期缓存或硬编码用户名。
+ */
+export function extractViewerFromSsrPayloads(
+  payloads: any[]
+): { id: string; name: string; screen_name: string } | null {
+  for (const payload of payloads || []) {
+    const userRes = payload?.data?.viewer?.user_results;
+    const result = userRes?.result;
+    if (!result || typeof result !== 'object') continue;
+    const screenName = String(
+      result?.core?.screen_name || result?.legacy?.screen_name || ''
+    ).trim();
+    if (!screenName) continue;
+    const id = String(result?.rest_id || userRes?.rest_id || '').trim() || screenName;
+    const name = String(
+      result?.core?.name || result?.legacy?.name || screenName
+    ).trim();
+    return { id, name, screen_name: screenName };
+  }
+  return null;
+}
+
 export function extractListsFromGraphQL(payload: any): XListInfo[] {
   const lists: XListInfo[] = [];
   const seenIds = new Set<string>();
@@ -987,12 +1029,16 @@ export function extractListsFromGraphQL(payload: any): XListInfo[] {
     const name = obj.name;
     if (id && name && !seenIds.has(id)) {
       seenIds.add(id);
+      const parsedCount =
+        typeof obj.member_count === 'number'
+          ? obj.member_count
+          : parseMemberCountFromContext(obj.members_context);
       lists.push({
         id,
         name: typeof name === 'string' ? name : String(name),
         description: typeof obj.description === 'string' ? obj.description : undefined,
-        member_count: typeof obj.member_count === 'number' ? obj.member_count : undefined,
-        is_pinned: Boolean(obj.is_pinned),
+        member_count: parsedCount,
+        is_pinned: Boolean(obj.is_pinned || obj.pinning),
       });
     }
   }

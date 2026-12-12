@@ -106,6 +106,8 @@ export async function openElectronHiddenSession(timeoutMs: number): Promise<Craw
   ensureCliWindowCloseGuard(app, inCliMode);
 
   if (app && typeof app.isReady === 'function' && !app.isReady()) {
+    // 禁用非代理 WebRTC UDP 探针，消除国内代理环境下 stun.l.google.com (-105) 噪声日志与内网 IP 泄露
+    app.commandLine?.appendSwitch?.('force-webrtc-ip-handling-policy', 'disable_non_proxied_udp');
     await app.whenReady();
   }
 

@@ -456,6 +456,18 @@ export class Config {
     }
   }
 
+  static saveUserLists(lists: XListInfo[]): void {
+    try {
+      this.ensureDirs();
+      const cleaned = lists.filter(
+        (l) => l && l.id && l.id !== '1827364512938' && l.id !== '1827364512939'
+      );
+      fs.writeFileSync(this.USER_LISTS_PATH, JSON.stringify(cleaned, null, 2), 'utf-8');
+    } catch (err) {
+      process.stderr.write(`⚠️ 覆盖写入列表缓存失败: ${err}\n`);
+    }
+  }
+
   static deleteUserList(listId: string): void {
     try {
       this.ensureDirs();

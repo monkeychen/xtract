@@ -1,21 +1,26 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
 import http from 'node:http';
 import {
   classifyTweetContentType,
   extractTweetId,
   extractTimelineInstructions,
+  extractListsFromGraphQL,
   extractSsrPayloadsFromHtml,
   extractSsrTweetPayloadsFromHtml,
   extractSsrTimelineTweetsFromHtml,
+  extractViewerFromSsrPayloads,
   isArticleTweet,
+  parseMemberCountFromContext,
   parseTimelineInstructions,
   parseTweetResult,
 } from '../src/main/client/parser.js';
 import {
+  XClient,
   fetchTweetThreadViaHttpSsr,
   isFollowingTimelineUrl,
   isRecommendedTimelineUrl,
 } from '../src/main/client/index.js';
+import { Config } from '../src/main/config.js';
 
 describe('x-web SSR & Timeline Schema Compatibility (v0.1.4)', () => {
   it('1. parseTimelineInstructions parses x-web __typename, entry_id, content.content and module item.content', () => {
@@ -408,5 +413,190 @@ describe('x-web SSR & Timeline Schema Compatibility (v0.1.4)', () => {
     const payloads = extractSsrPayloadsFromHtml(html);
     expect(payloads).toHaveLength(1);
     expect(payloads[0].data.tweet_result_by_rest_id.rest_id).toBe('777777');
+  });
+
+  it('9. parseMemberCountFromContext & extractListsFromGraphQL parse x-web members_context and pinning', () => {
+    expect(parseMemberCountFromContext('9 位成员')).toBe(9);
+    expect(parseMemberCountFromContext('96 位成员')).toBe(96);
+    expect(parseMemberCountFromContext('1.2万 位成员')).toBe(12000);
+    expect(parseMemberCountFromContext('27 Members')).toBe(27);
+    expect(parseMemberCountFromContext('1,234 members')).toBe(1234);
+    expect(parseMemberCountFromContext('1.5K members')).toBe(1500);
+    expect(parseMemberCountFromContext('')).toBeUndefined();
+
+    const xwebListsPayload = {
+      data: {
+        user_result_by_screen_name: {
+          result: {
+            lists: {
+              timeline: {
+                instructions: [
+                  {
+                    __typename: 'TimelineAddEntries',
+                    entries: [
+                      {
+                        entry_id: 'list-2124841719699300570',
+                        content: {
+                          __typename: 'TimelineTimelineItem',
+                          content: {
+                            __typename: 'TimelineTwitterList',
+                            list: {
+                              __typename: 'List',
+                              rest_id: '2124841719699300570',
+                              name: '关键新闻',
+                              members_context: '4 位成员',
+                              pinning: true,
+                            },
+                          },
+                        },
+                      },
+                      {
+                        entry_id: 'list-2099841674906333692',
+                        content: {
+                          __typename: 'TimelineTimelineItem',
+                          content: {
+                            __typename: 'TimelineTwitterList',
+                            list: {
+                              __typename: 'List',
+                              rest_id: '2099841674906333692',
+                              name: '素材库',
+                              members_context: '96 位成员',
+                              pinning: false,
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    };
+
+    const lists = extractListsFromGraphQL(xwebListsPayload);
+    expect(lists).toHaveLength(2);
+    expect(lists[0]).toMatchObject({
+      id: '2124841719699300570',
+      name: '关键新闻',
+      member_count: 4,
+      is_pinned: true,
+    });
+    expect(lists[1]).toMatchObject({
+      id: '2099841674906333692',
+      name: '素材库',
+      member_count: 96,
+      is_pinned: false,
+    });
+  });
+
+  it('10. extractViewerFromSsrPayloads extracts authenticated viewer screen_name from /i/lists SSR', () => {
+    const viewerPayloads = [
+      { data: { can_access_payments: false } },
+      {
+        data: {
+          viewer: {
+            user_results: {
+              rest_id: '987654321',
+              result: {
+                rest_id: '987654321',
+                core: { name: 'simiam', screen_name: 'cza55007' },
+              },
+            },
+          },
+        },
+      },
+    ];
+    expect(extractViewerFromSsrPayloads(viewerPayloads)).toEqual({
+      id: '987654321',
+      name: 'simiam',
+      screen_name: 'cza55007',
+    });
+    expect(extractViewerFromSsrPayloads([{ data: {} }])).toBeNull();
+  });
+
+  describe('11. XClient.fetchUserLists resolves active cookie viewer via SSR and syncs fresh lists without browser', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('ignores stale cached user, discovers real viewer from /i/lists SSR, parses member_count, and sorts pinned first', async () => {
+      vi.spyOn(Config, 'hasXCredentials').mockReturnValue(true);
+      vi.spyOn(Config, 'getCachedUser').mockReturnValue({
+        id: 'old-id',
+        name: 'OldUser',
+        screen_name: 'old_account',
+      });
+      const saveCachedUserSpy = vi.spyOn(Config, 'setCachedUser').mockImplementation(() => {});
+      const saveUserListsSpy = vi.spyOn(Config, 'saveUserLists').mockImplementation(() => {});
+
+      const client = new XClient(15) as any;
+      const openSessionSpy = vi.spyOn(client, 'openCrawlSession');
+
+      vi.spyOn(client, 'fetchSsrPayloadsViaHttp').mockImplementation(async (rawUrl: unknown) => {
+        const url = String(rawUrl);
+        if (url === 'https://x.com/i/lists') {
+          return [
+            {
+              data: {
+                viewer: {
+                  user_results: {
+                    result: {
+                      rest_id: '55007',
+                      core: { name: 'simiam', screen_name: 'cza55007' },
+                    },
+                  },
+                },
+              },
+            },
+          ];
+        }
+        if (url === 'https://x.com/cza55007/lists') {
+          return [
+            {
+              data: {
+                user_result_by_screen_name: {
+                  result: {
+                    items: [
+                      {
+                        __typename: 'List',
+                        rest_id: '1903106960452620743',
+                        name: '独立开发者',
+                        members_context: '9 位成员',
+                        pinning: false,
+                      },
+                      {
+                        __typename: 'List',
+                        rest_id: '2124841719699300570',
+                        name: '关键新闻',
+                        members_context: '4 位成员',
+                        pinning: true,
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          ];
+        }
+        return [];
+      });
+
+      const lists = await client.fetchUserLists();
+
+      expect(openSessionSpy).not.toHaveBeenCalled();
+      expect(saveCachedUserSpy).toHaveBeenCalledWith({
+        id: '55007',
+        name: 'simiam',
+        screen_name: 'cza55007',
+      });
+      expect(lists).toHaveLength(2);
+      // Pinned list sorted first
+      expect(lists[0]).toMatchObject({ id: '2124841719699300570', name: '关键新闻', member_count: 4, is_pinned: true });
+      expect(lists[1]).toMatchObject({ id: '1903106960452620743', name: '独立开发者', member_count: 9, is_pinned: false });
+      expect(saveUserListsSpy).toHaveBeenCalledWith(lists);
+    });
   });
 });

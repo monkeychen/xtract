@@ -12,6 +12,7 @@ import {
   extractSsrPayloadsFromHtml,
   extractSsrTimelineTweetsFromHtml,
   extractSsrTweetPayloadsFromHtml,
+  extractViewerFromSsrPayloads,
   extractTweetId,
   mergeRawTweetPayload,
   parseTweetResult,
@@ -726,11 +727,61 @@ export class XClient {
       return Config.getUserLists();
     }
 
-    const cachedLists = Config.getUserLists();
-    const handle = username || Config.getCachedUser()?.screen_name || 'cza55008';
-    const targetUrl = `https://x.com/${handle}/lists`;
+    // 1. 优先通过纯 HTTP SSR 解析 /i/lists 获取当前 Cookie 的真实登录用户（消除过期缓存与硬编码 handle）
+    let handle = (username || '').replace(/^@/, '').trim();
+    if (!handle) {
+      const viewerPayloads = await this.fetchSsrPayloadsViaHttp('https://x.com/i/lists', 10000);
+      const viewer = extractViewerFromSsrPayloads(viewerPayloads);
+      if (viewer?.screen_name) {
+        handle = viewer.screen_name;
+        Config.setCachedUser(viewer);
+      } else {
+        const cached = Config.getCachedUser()?.screen_name;
+        if (cached && cached !== 'logged_in') {
+          handle = cached;
+        }
+      }
+    }
 
+    const targetUrl = handle ? `https://x.com/${handle}/lists` : 'https://x.com/i/lists';
     const capturedLists: XListInfo[] = [];
+
+    const finalizeLists = (rawLists: XListInfo[]): XListInfo[] => {
+      const dedup = new Map<string, XListInfo>();
+      for (const l of rawLists) {
+        if (!l?.id || l.id === '1827364512938' || l.id === '1827364512939') continue;
+        const prev = dedup.get(l.id);
+        dedup.set(l.id, {
+          ...prev,
+          ...l,
+          member_count: l.member_count ?? prev?.member_count,
+          description: l.description ?? prev?.description,
+          is_pinned: Boolean(l.is_pinned || prev?.is_pinned),
+        });
+      }
+      const sorted = Array.from(dedup.values()).sort(
+        (a, b) => Number(Boolean(b.is_pinned)) - Number(Boolean(a.is_pinned))
+      );
+      if (sorted.length > 0) {
+        Config.saveUserLists(sorted);
+        return sorted;
+      }
+      return Config.getUserLists();
+    };
+
+    // 2. 快车道：纯 HTTP SSR 1 秒直取当前账号列表（含 members_context 成员数与 pinning 置顶状态）
+    if (handle) {
+      const ssrPayloads = await this.fetchSsrPayloadsViaHttp(targetUrl, 12000);
+      for (const payload of ssrPayloads) {
+        const found = extractListsFromGraphQL(payload);
+        if (found.length > 0) capturedLists.push(...found);
+      }
+      if (capturedLists.length > 0) {
+        return finalizeLists(capturedLists);
+      }
+    }
+
+    // 3. 兜底通道：SSR 未命中时降级启动隐藏窗口抓取
     const crawlSession = await this.openCrawlSession(20000);
     try {
       const page = crawlSession.page;
@@ -785,10 +836,8 @@ export class XClient {
           const match = href.match(/\/i\/lists\/(\d{5,})/);
           if (match) {
             const id = match[1];
-            // Skip utility links like /i/lists/create or members
             if (href.includes('/members') || href.includes('/followers') || href.includes('/create')) continue;
 
-            // 过滤推特官方推荐发现的第三方列表区域 (Discover new Lists)
             let isDiscover = false;
             let cur: Element | null = a;
             while (cur && cur !== document.body) {
@@ -821,22 +870,7 @@ export class XClient {
       await crawlSession.close();
     }
 
-    // Merge captured lists with local saved lists (excluding legacy mock IDs)
-    const mergedMap = new Map<string, XListInfo>();
-    for (const l of cachedLists) {
-      if (l.id !== '1827364512938' && l.id !== '1827364512939') {
-        mergedMap.set(l.id, l);
-      }
-    }
-    for (const l of capturedLists) {
-      if (l.id !== '1827364512938' && l.id !== '1827364512939') {
-        mergedMap.set(l.id, { ...mergedMap.get(l.id), ...l });
-        Config.saveUserList(l);
-      }
-    }
-
-    const finalLists = Array.from(mergedMap.values());
-    return finalLists.length > 0 ? finalLists : Config.getUserLists();
+    return finalizeLists(capturedLists);
   }
 
   async fetchFollowingTimeline(options?: FetchTimelineOptions): Promise<Tweet[]> {
@@ -1016,13 +1050,12 @@ export class XClient {
   }
 
   /**
-   * 纯 HTTP SSR 时间线首屏直取（零浏览器窗口、~1 秒完成）。
-   * 网络或状态异常时静默返回空数组，交由调用方平滑降级到隐藏会话。
+   * 纯 HTTP SSR 原始载荷直取（零浏览器窗口、~0.5–1 秒完成）。
    */
-  protected async fetchTimelineViaHttpSsr(
+  protected async fetchSsrPayloadsViaHttp(
     targetUrl: string,
     timeoutMs: number
-  ): Promise<Tweet[]> {
+  ): Promise<any[]> {
     const cookieHeader = buildXCookieHeader();
     const proxyUrl = Config.HTTP_PROXY;
     const controller = new AbortController();
@@ -1044,12 +1077,36 @@ export class XClient {
       const res = await undiciFetch(targetUrl, fetchOpts as any);
       if (!res.ok) return [];
       const html = await res.text();
-      return extractSsrTimelineTweetsFromHtml(html);
+      return extractSsrPayloadsFromHtml(html);
     } catch {
       return [];
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /**
+   * 纯 HTTP SSR 时间线首屏直取（零浏览器窗口、~1 秒完成）。
+   * 网络或状态异常时静默返回空数组，交由调用方平滑降级到隐藏会话。
+   */
+  protected async fetchTimelineViaHttpSsr(
+    targetUrl: string,
+    timeoutMs: number
+  ): Promise<Tweet[]> {
+    const payloads = await this.fetchSsrPayloadsViaHttp(targetUrl, timeoutMs);
+    const seen = new Set<string>();
+    const tweets: Tweet[] = [];
+    for (const payload of payloads) {
+      const inst = extractTimelineInstructions(payload);
+      if (inst.length === 0) continue;
+      for (const t of parseTimelineInstructions(inst)) {
+        if (t.tweet_id && !seen.has(t.tweet_id)) {
+          seen.add(t.tweet_id);
+          tweets.push(t);
+        }
+      }
+    }
+    return tweets;
   }
 
   async fetchUserTimeline(username: string, options?: FetchUserOptions): Promise<Tweet[]> {

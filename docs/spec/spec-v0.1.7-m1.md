@@ -228,7 +228,7 @@ export function ensureCliWindowCloseGuard(
   - T4（`tests/user-timeline-v017.test.ts` UT-4/UT-5）：先写 4 个用例验证红灯失败（含空结果搜索超时复现），实现后 20/20 全绿（空结果 DOM 早停 2.0s 返回 `[]`）。
 - **五道质量交付门禁（`pnpm verify` 一键全通，Exit Code 0）**：
   1. `pnpm lint`：✅ **0 Error**
-  2. `pnpm test`：✅ **30/30 测试文件、416/416 测试用例通过**（含 **27/27 Playwright 真实浏览器 GUI E2E Flow**，新增 Flow 27、UT-1~UT-5 及 x-web `kind:0` SSR 兼容测试）
+  2. `pnpm test`：✅ **30/30 测试文件、419/419 测试用例通过**（含 **27/27 Playwright 真实浏览器 GUI E2E Flow**，新增 Flow 27、UT-1~UT-5、x-web `kind:0` SSR 及列表同步/人数解析测试）
   3. `npx tsc --noEmit`：✅ **0 Error**
   4. `pnpm build`：✅ Renderer + Electron Main + Preload 全部编译成功（0 Error）
   5. `pnpm pack:dir && pnpm smoke`：✅ 自动清理历史 `release/` 后完成打包，Smoke **4/4 通过**（`--version` 输出 `0.1.7`、`--help`、`--list 1`、无参启动 GUI）
@@ -241,4 +241,7 @@ export function ensureCliWindowCloseGuard(
   - `AC12.1` / `AC12.2` / `AC12.3`：由 `tests/user-timeline-v017.test.ts`（UT-2、UT-3）与打包态真机验证通过；
   - `AC13.1`：由 `tests/user-timeline-v017.test.ts`（UT-4）覆盖通过；
   - `AC14.1`：由 `tests/user-timeline-v017.test.ts`（UT-5）与打包态真机多会话回归验证通过；
-  - **2026-12-12 紧急兼容性加固**：适配 X 官方 `x-web` 将 SSR 枚举从 `kind:"Result.Ok"` 切换为数字枚举 `kind:0` 的线上改版，并增加 `{"data":...}` 抗脆弱兜底（新增 `tests/xweb-timeline.test.ts` 用例 7–8，实测 `gelen5_young/status/2130681191816892575` 12,803 字专栏 1 秒直取成功）。
+  - **2026-12-12 紧急兼容性加固**：
+    1. 适配 X 官方 `x-web` 将 SSR 枚举从 `kind:"Result.Ok"` 切换为数字枚举 `kind:0` 的线上改版，并增加 `{"data":...}` 抗脆弱兜底（`tests/xweb-timeline.test.ts` 用例 7–8，实测 `gelen5_young/status/2130681191816892575` 12,803 字专栏 1 秒直取成功）；
+    2. 修复 X 列表同步与人数丢失：解析 `x-web` 新增的 `members_context`（如 `"9 位成员"` / `"27 Members"`）与 `pinning` 置顶字段；去除 `fetchUserLists` 硬编码旧账号，改用 `/i/lists` SSR 自动识别当前 Cookie 真实登录用户并 1.8 秒直取最新全量列表覆盖同步（`tests/xweb-timeline.test.ts` 用例 9–11）；
+    3. Electron 启动禁用非代理 WebRTC UDP（`force-webrtc-ip-handling-policy=disable_non_proxied_udp`），消除 `stun.l.google.com (-105)` 噪声日志。
