@@ -8,10 +8,10 @@ status: approved
 
 # Xtract M1 技术设计规格：全入口输入守卫、博主专栏直连快车道与防卡死加固
 
-> **所属版本**：[PRD-v0.1.7.md](../prd/PRD-v0.1.7.md)  
+> **所属版本**：[PRD-v0.1.7.md](PRD-v0.1.7.md)  
 > **里程碑**：M1  
 > **状态**：✅ 已评审通过（Approved）  
-> **配套高保真原型**：[prototype-v0.1.7-m1.html](../prototype/prototype-v0.1.7-m1.html)
+> **配套高保真原型**：[prototype-v0.1.7-m1.html](prototype-v0.1.7-m1.html)
 
 ---
 
@@ -208,7 +208,7 @@ export function ensureCliWindowCloseGuard(
 
 ## 7. 界面与 F / AC 映射
 
-对应高保真交互原型：[prototype-v0.1.7-m1.html](../prototype/prototype-v0.1.7-m1.html)。
+对应高保真交互原型：[prototype-v0.1.7-m1.html](prototype-v0.1.7-m1.html)。
 
 | 原型视图 / 控件 | 对应实现组件 / ID | 覆盖 F / AC | 交互与视觉规范 |
 | :--- | :--- | :--- | :--- |

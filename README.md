@@ -204,7 +204,7 @@ pnpm build           # 生产构建门禁（vite + Electron 主进程/预加载�
 pnpm pack:dir && pnpm smoke  # 打包门禁：对真实 Xtract.app 产物验证 GUI/CLI 三种启动形态
 ```
 
-全部门禁全绿方可交付。当前覆盖 **376 项自动化用例**，含 **25 个真实浏览器 Playwright E2E 流程**（启动真实 Vite + Chrome，注入契约 IPC 桥，断言真实 DOM 与状态契约）。
+全部门禁全绿方可交付。当前覆盖 **419 项自动化用例**，含 **27 个真实浏览器 Playwright E2E 流程**（启动真实 Vite + Chrome，注入契约 IPC 桥，断言真实 DOM 与状态契约）。
 
 ---
 
