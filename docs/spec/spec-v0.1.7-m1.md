@@ -228,7 +228,7 @@ export function ensureCliWindowCloseGuard(
   - T4（`tests/user-timeline-v017.test.ts` UT-4/UT-5）：先写 4 个用例验证红灯失败（含空结果搜索超时复现），实现后 20/20 全绿（空结果 DOM 早停 2.0s 返回 `[]`）。
 - **五道质量交付门禁（`pnpm verify` 一键全通，Exit Code 0）**：
   1. `pnpm lint`：✅ **0 Error**
-  2. `pnpm test`：✅ **30/30 测试文件、414/414 测试用例通过**（含 **27/27 Playwright 真实浏览器 GUI E2E Flow**，新增 Flow 27 通过）
+  2. `pnpm test`：✅ **30/30 测试文件、416/416 测试用例通过**（含 **27/27 Playwright 真实浏览器 GUI E2E Flow**，新增 Flow 27、UT-1~UT-5 及 x-web `kind:0` SSR 兼容测试）
   3. `npx tsc --noEmit`：✅ **0 Error**
   4. `pnpm build`：✅ Renderer + Electron Main + Preload 全部编译成功（0 Error）
   5. `pnpm pack:dir && pnpm smoke`：✅ 自动清理历史 `release/` 后完成打包，Smoke **4/4 通过**（`--version` 输出 `0.1.7`、`--help`、`--list 1`、无参启动 GUI）
@@ -237,7 +237,8 @@ export function ensureCliWindowCloseGuard(
   2. `--user MoonInAI --limit 10 --json`：✅ **1 秒直出**（走 `[SSR 快车道]` 直连 `https://x.com/MoonInAI/articles`，0 隐藏窗口，入库 10 篇纯专栏）；
   3. `--user 3three_AI --limit 20 --timeout 25 --json`：✅ **7 秒完成**（SSR 首屏拿 12 篇 → 启隐藏窗口翻 2 屏连续无新增自动早停，正常输出 JSON 入库 12 篇纯专栏，彻底解决原双轨卡死 90 秒与 CLI 静默退出的问题）。
 - **AC 逐项核对**：
-  - `AC11.1` / `AC11.2` / `AC11.3`：由 `tests/studio-crawl.test.ts`（UT-1）、`tests/user-timeline-v017.test.ts`（UT-2）与 `tests/gui-workbench.e2e.test.ts`（Flow 27）覆盖通过；
+  - `AC11.1` / `AC11.2` / `AC11.3`：由 `tests/studio-crawl.test.ts`（UT-1）、`tests/user-timeline-v017.test.ts`（UT-2）与 `tests/gui-workbench.e2e.test.ts`（Flow 27，含 Toast 顶部 Masthead 防遮挡几何断言）覆盖通过；
   - `AC12.1` / `AC12.2` / `AC12.3`：由 `tests/user-timeline-v017.test.ts`（UT-2、UT-3）与打包态真机验证通过；
   - `AC13.1`：由 `tests/user-timeline-v017.test.ts`（UT-4）覆盖通过；
-  - `AC14.1`：由 `tests/user-timeline-v017.test.ts`（UT-5）与打包态真机多会话回归验证通过。
+  - `AC14.1`：由 `tests/user-timeline-v017.test.ts`（UT-5）与打包态真机多会话回归验证通过；
+  - **2026-12-12 紧急兼容性加固**：适配 X 官方 `x-web` 将 SSR 枚举从 `kind:"Result.Ok"` 切换为数字枚举 `kind:0` 的线上改版，并增加 `{"data":...}` 抗脆弱兜底（新增 `tests/xweb-timeline.test.ts` 用例 7–8，实测 `gelen5_young/status/2130681191816892575` 12,803 字专栏 1 秒直取成功）。

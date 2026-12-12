@@ -4,6 +4,8 @@ import {
   classifyTweetContentType,
   extractTweetId,
   extractTimelineInstructions,
+  extractSsrPayloadsFromHtml,
+  extractSsrTweetPayloadsFromHtml,
   extractSsrTimelineTweetsFromHtml,
   isArticleTweet,
   parseTimelineInstructions,
@@ -349,5 +351,62 @@ describe('x-web SSR & Timeline Schema Compatibility (v0.1.4)', () => {
     expect(extractTweetId('2125213113838711213')).toBe('2125213113838711213');
     expect(extractTweetId('1234')).toBeNull();
     expect(extractTweetId('')).toBeNull();
+  });
+
+  it('7. extractSsrPayloadsFromHtml & extractSsrTweetPayloadsFromHtml support numeric enum {kind:0,value:...} (x-web 2026-12)', () => {
+    const payloadJson = JSON.stringify({
+      data: {
+        tweet_result_by_rest_id: {
+          rest_id: '2130681191816892575',
+          result: {
+            __typename: 'Tweet',
+            rest_id: '2130681191816892575',
+            core: {
+              user_results: {
+                result: {
+                  rest_id: 'u99',
+                  core: { name: 'Gelen', screen_name: 'gelen5_young' },
+                },
+              },
+            },
+            counts: { favorite_count: 88, retweet_count: 12, reply_count: 3 },
+            details: { created_at_ms: 1796800000000, full_text: 'https://t.co/demo' },
+            article: {
+              article_results: {
+                result: {
+                  title: '从0到1打造自己的赚钱飞轮',
+                  content_state: {
+                    blocks: [{ key: 'b1', type: 'unstyled', text: '这是一篇万字长文正文。' }],
+                    entity_map: [],
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    const html = `<script>$_TSR.p(()=>({result:$R[55]={kind:0,value:${JSON.stringify(payloadJson)}}}));</script>`;
+
+    const payloads = extractSsrPayloadsFromHtml(html);
+    expect(payloads).toHaveLength(1);
+
+    const tweetMap = extractSsrTweetPayloadsFromHtml(html);
+    expect(tweetMap.has('2130681191816892575')).toBe(true);
+    const parsed = parseTweetResult(tweetMap.get('2130681191816892575'));
+    expect(parsed?.tweet_id).toBe('2130681191816892575');
+    expect(parsed?.is_article).toBe(true);
+    expect(parsed?.text).toContain('从0到1打造自己的赚钱飞轮');
+    expect(parsed?.text).toContain('这是一篇万字长文正文');
+  });
+
+  it('8. extractSsrPayloadsFromHtml falls back to {"data":...} value scan when kind enum changes, while skipping Result.Err', () => {
+    const okPayload = JSON.stringify({ data: { tweet_result_by_rest_id: { rest_id: '777777', result: { __typename: 'Tweet', rest_id: '777777' } } } });
+    const errPayload = JSON.stringify({ error: 'rate limited' });
+    const html = `<script>a={kind:"Result.Err",value:${JSON.stringify(errPayload)}};b={kind:99,value:${JSON.stringify(okPayload)}};</script>`;
+
+    const payloads = extractSsrPayloadsFromHtml(html);
+    expect(payloads).toHaveLength(1);
+    expect(payloads[0].data.tweet_result_by_rest_id.rest_id).toBe('777777');
   });
 });

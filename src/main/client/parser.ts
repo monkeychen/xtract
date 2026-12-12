@@ -706,25 +706,41 @@ export function mergeRawTweetPayload(existing: any, incoming: any, fallbackRestI
  */
 export function extractSsrPayloadsFromHtml(html: string): any[] {
   const payloads: any[] = [];
-  if (!html || !html.includes('Result.Ok')) return payloads;
+  if (!html || !html.includes('value:')) return payloads;
 
-  const regex = /kind:"Result\.Ok",value:"((?:[^"\\]|\\.)*)"/g;
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(html)) !== null) {
+  const parseLiteral = (rawLiteral: string): any | null => {
     try {
       // JS 字符串字面量转合法 JSON 字符串：\xHH -> \u00HH，\' -> '
-      const normalizedLiteral = match[1]
+      const normalizedLiteral = rawLiteral
         .replace(/\\x([0-9a-fA-F]{2})/g, '\\u00$1')
         .replace(/\\'/g, "'");
       const decodedJsonText = JSON.parse(`"${normalizedLiteral}"`);
       const payload = JSON.parse(decodedJsonText);
-      if (payload && typeof payload === 'object') {
+      return payload && typeof payload === 'object' ? payload : null;
+    } catch {
+      return null;
+    }
+  };
+
+  // 主通道：同时兼容旧版字符串枚举 kind:"Result.Ok" 与 2026-12 新版数字枚举 kind:0
+  const primaryRegex = /kind\s*:\s*(?:"Result\.Ok"|0)\s*,\s*value\s*:\s*"((?:[^"\\]|\\.)*)"/g;
+  let match: RegExpExecArray | null;
+  while ((match = primaryRegex.exec(html)) !== null) {
+    const payload = parseLiteral(match[1]);
+    if (payload) payloads.push(payload);
+  }
+
+  // 抗脆弱兜底：若未来 X 再度调整 kind 枚举名/值，直接扫描 GraphQL {"data":...} 载荷字符串
+  if (payloads.length === 0 && html.includes('{\\"data\\":')) {
+    const fallbackRegex = /value\s*:\s*"(\{\\"data\\":(?:[^"\\]|\\.)*)"/g;
+    while ((match = fallbackRegex.exec(html)) !== null) {
+      const payload = parseLiteral(match[1]);
+      if (payload && payload.data && typeof payload.data === 'object') {
         payloads.push(payload);
       }
-    } catch {
-      // 跳过非 JSON 或无法解析的 SSR 分片
     }
   }
+
   return payloads;
 }
 

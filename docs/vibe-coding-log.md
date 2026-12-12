@@ -331,6 +331,14 @@ flowchart TD
   2. 在 [`client/index.ts`](../src/main/client/index.ts) 移除 `from:<handle>` 搜索绕路，仅 `article` 模式直指 `/{handle}/articles`，优先 ~1s 纯 HTTP SSR 首屏直出，不足 `limit` 再启隐藏窗口动态翻页与 5s 异常/空态早停。
 - **教训**：Electron 同一二进制双模运行（GUI + Headless CLI）中，只要 CLI 会动态创建/销毁隐藏 `BrowserWindow`，就必须显式接管 `window-all-closed`，否则第 1 个窗口一关整个 CLI 就会静默自杀；同时凡是抓特定垂类内容（如专栏），先用真实探针确认平台是否存在专属路由（`/articles`）。
 
+### 坑 26：X 新版 x-web SSR 将 `kind:"Result.Ok"` 压成数字枚举 `kind:0`，导致全站 SSR 首屏解析归零
+- **现象**：2026-12-12 抓取单推长文 `https://x.com/gelen5_young/status/2130681191816892575` 返回 0 条推文报错 `未找到推文`；探针检查发现 HTTP 200 返回了 964KB 完整 HTML，包含文章标题、12,803 字 `content_state` 及 `$_TSR`，但 `extractSsrPayloadsFromHtml` 返回空数组。
+- **根因**：X 官方前端刚刚将 TanStack Router SSR 内联结果的 `Result` 枚举序列化格式从字符串 `{kind:"Result.Ok",value:"{\"data\":...}"}` 压缩成了数字枚举 `{kind:0,value:"{\"data\":...}"}`（全站单推、博主主页、专栏页统一生效）。旧版解析器硬编码了 `html.includes('Result.Ok')` 与 `/kind:"Result\.Ok",value:"..."/`，导致所有 SSR 分片全部漏匹配。
+- **解决**：更新 [`parser.ts`](../src/main/client/parser.ts) 的 `extractSsrPayloadsFromHtml`：
+  1. 主正则同时匹配字符串枚举与数字枚举：`kind\s*:\s*(?:"Result\.Ok"|0)\s*,\s*value\s*:\s*"..."`；
+  2. 新增抗脆弱兜底通道：若主匹配为 0 且 HTML 含 `{\\"data\\":`，直接扫描 `value:"{\"data\":...}"` 载荷并验证解码对象含合法 `data` 字段（自动排除 `Result.Err`），抵御 X 未来再次调整枚举编码。
+- **教训**：解析第三方前端 SSR 序列化格式时，切忌对编译器/打包器可随时压缩的内部枚举名（如 `Result.Ok`）做唯一硬依赖，应以业务数据结构锚点（如 `{"data":...}`）作为抗脆弱兜底。
+
 ---
 
 ## 五、交互设计与 Vibe Coding 哲学反思
