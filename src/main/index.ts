@@ -158,6 +158,13 @@ if (isCLI) {
       // 若事件循环已排空则自然退出，timer 不阻止进程结束
       (t as any).unref?.();
     };
+    const withLocalMarkdownPath = <T extends { tweet_id: string; author_username: string }>(
+      items: T[]
+    ) =>
+      items.map((t) => ({
+        ...t,
+        local_markdown_path: storage.resolveLocalMarkdownPath(t),
+      }));
 
     try {
       const cliContentTypes = resolveCliContentTypes({
@@ -195,7 +202,7 @@ if (isCLI) {
         });
 
         if (isJson) {
-          process.stdout.write(JSON.stringify(tweets, null, 2) + '\n');
+          process.stdout.write(JSON.stringify(withLocalMarkdownPath(tweets), null, 2) + '\n');
         } else {
           if (tweets.length === 0) {
             process.stdout.write(
@@ -532,7 +539,7 @@ if (isCLI) {
           timeout,
         });
         if (isJson) {
-          process.stdout.write(JSON.stringify(tweets, null, 2) + '\n');
+          process.stdout.write(JSON.stringify(withLocalMarkdownPath(tweets), null, 2) + '\n');
         } else {
           process.stdout.write(formatTweetTable(tweets, `搜索 '${options.search}' 结果`, cmdHint));
         }
@@ -552,7 +559,7 @@ if (isCLI) {
       if (options.user) {
         const { tweets } = await pipeline.fetchUserAndStore(options.user, limit, timeout);
         if (isJson) {
-          process.stdout.write(JSON.stringify(tweets, null, 2) + '\n');
+          process.stdout.write(JSON.stringify(withLocalMarkdownPath(tweets), null, 2) + '\n');
         } else {
           process.stdout.write(formatTweetTable(tweets, `博主 @${options.user} 推文`, cmdHint));
         }
@@ -564,7 +571,7 @@ if (isCLI) {
       if (options.xList) {
         const { tweets } = await pipeline.fetchListAndStore(options.xList, limit, timeout);
         if (isJson) {
-          process.stdout.write(JSON.stringify(tweets, null, 2) + '\n');
+          process.stdout.write(JSON.stringify(withLocalMarkdownPath(tweets), null, 2) + '\n');
         } else {
           process.stdout.write(formatTweetTable(tweets, `X 列表推文`, cmdHint));
         }

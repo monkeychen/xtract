@@ -1136,6 +1136,85 @@ describe('Storage Module', () => {
     expect(expRes.deletedCount).toBe(1);
     expect(storage.getTweetById('prot_1')).toBeNull();
   });
+
+  it('resolveLocalMarkdownPath: resolves page bundle, falls back to legacy md, returns null when absent or unsafe', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'xtract_resolve_md_'));
+    try {
+      const customStorage = new Storage(
+        path.join(tmpRoot, 'data', 'tweets.db'),
+        path.join(tmpRoot, 'articles')
+      );
+      customStorage.saveTweets([
+        {
+          tweet_id: 'md_1',
+          author_username: 'alice',
+          text: '# Article One\nBody',
+          created_at: '2026-12-01T10:00:00.000Z',
+          is_article: true,
+        },
+        {
+          tweet_id: 'md_2',
+          author_username: 'bob',
+          text: '# Article Two\nBody',
+          created_at: '2026-12-02T10:00:00.000Z',
+          is_article: true,
+        },
+        {
+          tweet_id: 'md_3',
+          author_username: '',
+          text: 'Unknown author tweet',
+          created_at: '2026-12-03T10:00:00.000Z',
+        },
+      ]);
+
+      // 1. Not exported yet -> null
+      expect(customStorage.resolveLocalMarkdownPath({ tweet_id: 'md_1', author_username: 'alice' })).toBeNull();
+
+      // 2. Legacy flat markdown exists -> returns legacy path
+      const articlesDir = path.join(tmpRoot, 'articles');
+      fs.mkdirSync(articlesDir, { recursive: true });
+      const legacyMd = path.join(articlesDir, 'tweet_md_2_bob.md');
+      fs.writeFileSync(legacyMd, '# Legacy', 'utf-8');
+      expect(customStorage.resolveLocalMarkdownPath({ tweet_id: 'md_2', author_username: 'bob' })).toBe(
+        path.resolve(legacyMd)
+      );
+
+      // 3. Page bundle exported -> returns canonical bundle index.md (and takes priority over legacy)
+      const exported = await customStorage.exportSingleTweetMarkdown('md_1', {
+        downloadImages: false,
+        downloadVideos: false,
+      });
+      expect(customStorage.resolveLocalMarkdownPath({ tweet_id: 'md_1', author_username: 'alice' })).toBe(
+        path.resolve(exported.filePath)
+      );
+
+      const bobBundleDir = path.join(articlesDir, 'bob', 'md_2');
+      fs.mkdirSync(bobBundleDir, { recursive: true });
+      const bobBundleMd = path.join(bobBundleDir, 'index.md');
+      fs.writeFileSync(bobBundleMd, '# Canonical', 'utf-8');
+      expect(customStorage.resolveLocalMarkdownPath({ tweet_id: 'md_2', author_username: 'bob' })).toBe(
+        path.resolve(bobBundleMd)
+      );
+
+      // 4. Missing author_username falls back to 'unknown'
+      const unknownBundleDir = path.join(articlesDir, 'unknown', 'md_3');
+      fs.mkdirSync(unknownBundleDir, { recursive: true });
+      const unknownMd = path.join(unknownBundleDir, 'index.md');
+      fs.writeFileSync(unknownMd, '# Unknown Author', 'utf-8');
+      expect(customStorage.resolveLocalMarkdownPath({ tweet_id: 'md_3', author_username: '' })).toBe(
+        path.resolve(unknownMd)
+      );
+
+      // 5. Path traversal attempt is safely rejected
+      expect(
+        customStorage.resolveLocalMarkdownPath({ tweet_id: '../../etc', author_username: '..' })
+      ).toBeNull();
+
+      customStorage.close();
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
 });
 
 

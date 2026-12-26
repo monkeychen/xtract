@@ -89,6 +89,10 @@ describe('End-to-End (E2E) CLI & Pipeline Integration', () => {
       expect(parsed[0]).toHaveProperty('tweet_id');
       expect(parsed[0]).toHaveProperty('author_name');
       expect(parsed[0]).toHaveProperty('text');
+      expect(parsed[0]).toHaveProperty('local_markdown_path');
+      expect(
+        parsed[0].local_markdown_path === null || typeof parsed[0].local_markdown_path === 'string'
+      ).toBe(true);
     }
   }, 15000);
 
@@ -145,14 +149,15 @@ describe('End-to-End (E2E) CLI & Pipeline Integration', () => {
     expect(parsed).toHaveProperty('matchedCount', 0);
   }, 15000);
 
-  it('UT-5 E2E: --list --bookmarked --json returns only bookmarked tweets sorted by bookmarked_at', async () => {
+  it('UT-5 E2E: --list --bookmarked --json returns only bookmarked tweets sorted by bookmarked_at with local_markdown_path', async () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'xtract_cli_bm_'));
     try {
-      const storage = new Storage(path.join(tmpRoot, 'data', 'tweets.db'));
+      const articlesDir = path.join(tmpRoot, 'articles');
+      const storage = new Storage(path.join(tmpRoot, 'data', 'tweets.db'), articlesDir);
       storage.saveTweets([
         {
           tweet_id: 'cli_bm_1',
-          text: 'Bookmarked article 1',
+          text: 'Bookmarked article 1 (exported)',
           author_id: 'u1',
           author_name: 'Author One',
           author_username: 'author_one',
@@ -174,8 +179,34 @@ describe('End-to-End (E2E) CLI & Pipeline Integration', () => {
           reply_count: 10,
           is_article: true,
         },
+        {
+          tweet_id: 'cli_bm_3',
+          text: 'Bookmarked article 3 (not exported yet)',
+          author_id: 'u3',
+          author_name: 'Author Three',
+          author_username: 'author_three',
+          created_at: '2026-11-28T10:00:00Z',
+          like_count: 80,
+          retweet_count: 8,
+          reply_count: 2,
+          is_article: true,
+        },
       ]);
+      storage.setTweetBookmarked('cli_bm_3', true);
       storage.setTweetBookmarked('cli_bm_1', true);
+      // Ensure deterministic bookmarked_at order: cli_bm_1 newer than cli_bm_3
+      (storage as any).db
+        .prepare('UPDATE tweets SET bookmarked_at = ? WHERE tweet_id = ?')
+        .run('2026-11-30T01:00:00.000Z', 'cli_bm_3');
+      (storage as any).db
+        .prepare('UPDATE tweets SET bookmarked_at = ? WHERE tweet_id = ?')
+        .run('2026-11-30T02:00:00.000Z', 'cli_bm_1');
+
+      // Export only cli_bm_1 to local Page Bundle
+      const exported = await storage.exportSingleTweetMarkdown('cli_bm_1', {
+        downloadImages: false,
+        downloadVideos: false,
+      });
       storage.close();
 
       const { stdout, exitCode } = await runCli(['--list', '--bookmarked', '--json'], {
@@ -184,9 +215,15 @@ describe('End-to-End (E2E) CLI & Pipeline Integration', () => {
       expect(exitCode).toBe(0);
       const parsed = JSON.parse(stdout.trim());
       expect(Array.isArray(parsed)).toBe(true);
-      expect(parsed.length).toBe(1);
+      expect(parsed.length).toBe(2);
       expect(parsed[0].tweet_id).toBe('cli_bm_1');
       expect(parsed[0].is_bookmarked).toBe(true);
+      expect(parsed[0].local_markdown_path).toBe(path.resolve(exported.filePath));
+      expect(fs.existsSync(parsed[0].local_markdown_path)).toBe(true);
+
+      expect(parsed[1].tweet_id).toBe('cli_bm_3');
+      expect(parsed[1].is_bookmarked).toBe(true);
+      expect(parsed[1].local_markdown_path).toBeNull();
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     }

@@ -172,7 +172,7 @@ Options:
 ---
 
 ### 4.4 查看已抓取推文列表 (`--list`)
-以格式化的交互式富文本表格在终端列出本地数据库中的推文，快速掌握近期抓取动态，并支持按博主和互动量精确过滤。
+以格式化的交互式富文本表格在终端列出本地数据库中的推文，快速掌握近期抓取动态，并支持按收藏状态、博主和互动量精确过滤；搭配 `--json` 可输出纯 JSON 供脚本或 Agent 消费。
 
 * **基本语法**：
   ```bash
@@ -182,9 +182,19 @@ Options:
   # 指定展示最近 N 条（如展示 50 条）
   pnpm dev:cli -- --list 50
 
+  # 仅查看已收藏的推文（按最近收藏时间 bookmarked_at 倒序）
+  pnpm dev:cli -- --list 50 --bookmarked
+
+  # 输出纯 JSON（每条推文附带 local_markdown_path 字段，已导出则返回绝对路径，未导出为 null）
+  pnpm dev:cli -- --list 50 --bookmarked --json
+
   # 按互动门槛筛选（如仅看点赞 >= 500 的爆款推文）
   pnpm dev:cli -- --list 20 --min-likes 500
   ```
+* **JSON 输出说明**：
+  * 搭配 `--json` 时，返回 `Tweet[]` 数组，并在每条推文对象上附带 `local_markdown_path: string | null`：
+    * 若该推文已导出到本地磁盘，返回绝对路径（优先命中标准 Page Bundle `articles/{author}/{tweet_id}/index.md`，兼容旧版 `articles/tweet_{tweet_id}_{author}.md`）；
+    * 若仅存于 SQLite 尚未导出为独立 Markdown，返回 `null`（可进一步用 `--view <id>` 或 `--export-ids <ids...>` 导出落盘）。
 * **展示字段**：
   * `#`：序号
   * `作者`：博主昵称与 `@handle`

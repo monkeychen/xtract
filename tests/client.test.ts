@@ -307,14 +307,46 @@ describe('Client Parser Module', () => {
   });
 
   it('test_clean_user_lists_filters_out_legacy_mock_ids', async () => {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const path = await import('node:path');
     const { Config } = await import('../src/main/config.js');
-    const lists = Config.getUserLists();
-    expect(lists.length).toBeGreaterThan(0);
-    // Legacy mock fake IDs must be completely filtered out
-    expect(lists.some((l) => l.id === '1827364512938')).toBe(false);
-    expect(lists.some((l) => l.id === '1827364512939')).toBe(false);
-    // User authentic list must be present
-    expect(lists.some((l) => l.id === '2100985900734062922')).toBe(true);
+
+    const prevRoot = process.env.XTRACT_STORAGE_ROOT;
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'xtract_lists_test_'));
+    try {
+      process.env.XTRACT_STORAGE_ROOT = tmpRoot;
+
+      // 1. Fresh isolated storage falls back to default authentic lists without legacy mock IDs
+      const defaultLists = Config.getUserLists();
+      expect(defaultLists.length).toBeGreaterThan(0);
+      expect(defaultLists.some((l) => l.id === '1827364512938')).toBe(false);
+      expect(defaultLists.some((l) => l.id === '1827364512939')).toBe(false);
+      expect(defaultLists.some((l) => l.id === '2100985900734062922')).toBe(true);
+
+      // 2. Persisted file containing legacy mock IDs must filter them out while keeping real lists
+      fs.mkdirSync(path.dirname(Config.USER_LISTS_PATH), { recursive: true });
+      fs.writeFileSync(
+        Config.USER_LISTS_PATH,
+        JSON.stringify([
+          { id: '1827364512938', name: 'Legacy Mock 1' },
+          { id: '1827364512939', name: 'Legacy Mock 2' },
+          { id: '2100985900734062922', name: 'AI与自媒体', member_count: 6 },
+        ]),
+        'utf-8'
+      );
+      const cleanedLists = Config.getUserLists();
+      expect(cleanedLists.some((l) => l.id === '1827364512938')).toBe(false);
+      expect(cleanedLists.some((l) => l.id === '1827364512939')).toBe(false);
+      expect(cleanedLists.some((l) => l.id === '2100985900734062922')).toBe(true);
+    } finally {
+      if (prevRoot === undefined) {
+        delete process.env.XTRACT_STORAGE_ROOT;
+      } else {
+        process.env.XTRACT_STORAGE_ROOT = prevRoot;
+      }
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
   });
 
   it('test_is_tweet_content_incomplete_short_media_tweet_is_complete', () => {

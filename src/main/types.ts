@@ -55,6 +55,7 @@ export interface Tweet {
   fetched_at?: string;
   is_bookmarked?: boolean;
   bookmarked_at?: string;
+  local_markdown_path?: string | null;
 }
 
 export interface TrendTopic {

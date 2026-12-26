@@ -846,6 +846,39 @@ export class Storage {
     return filePath;
   }
 
+  /**
+   * 解析推文对应的本地已导出 Markdown 绝对路径。
+   * 优先命中标准 Page Bundle `{baseOutputDir}/{author}/{tweet_id}/index.md`，
+   * 其次兼容旧版平铺归档 `{baseOutputDir}/tweet_{tweet_id}_{author}.md`；
+   * 磁盘尚未落盘或路径非法时返回 null。
+   */
+  public resolveLocalMarkdownPath(
+    tweet: Pick<Tweet, 'tweet_id' | 'author_username'>
+  ): string | null {
+    const primaryId = String(tweet.tweet_id || '').trim();
+    if (!primaryId) return null;
+    const authorUser = (tweet.author_username || '').trim() || 'unknown';
+
+    const rootAbs = path.resolve(this.baseOutputDir);
+    const isWithinRoot = (candidate: string): boolean => {
+      const resolved = path.resolve(candidate);
+      const rel = path.relative(rootAbs, resolved);
+      return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel);
+    };
+
+    const canonicalMd = path.resolve(rootAbs, authorUser, primaryId, 'index.md');
+    if (isWithinRoot(canonicalMd) && fs.existsSync(canonicalMd) && fs.statSync(canonicalMd).isFile()) {
+      return canonicalMd;
+    }
+
+    const legacyMd = path.resolve(rootAbs, `tweet_${primaryId}_${authorUser}.md`);
+    if (isWithinRoot(legacyMd) && fs.existsSync(legacyMd) && fs.statSync(legacyMd).isFile()) {
+      return legacyMd;
+    }
+
+    return null;
+  }
+
   public async exportSingleTweetMarkdown(
     tweetId: string,
     options: {

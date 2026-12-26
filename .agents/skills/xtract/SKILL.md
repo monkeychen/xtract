@@ -94,8 +94,8 @@ xt() {
 
 | 任务场景 | 推荐命令 | 说明 |
 | :--- | :--- | :--- |
-| **检索本地推文库** | `xt --list 20 [--user <handle>] [--min-likes 50] [--min-retweets 10] --json` | 纯离线检索本地 SQLite 推文（默认按 `created_at` 倒序） |
-| **仅查已收藏推文** | `xt --list 50 --bookmarked [--user <handle>] --json` | 仅列出用户收藏（`is_bookmarked=true`）的推文，按 `bookmarked_at` 倒序 |
+| **检索本地推文库** | `xt --list 20 [--user <handle>] [--min-likes 50] [--min-retweets 10] --json` | 纯离线检索本地 SQLite 推文（默认按 `created_at` 倒序，附带 `local_markdown_path`） |
+| **仅查已收藏推文** | `xt --list 50 --bookmarked [--user <handle>] --json` | 仅列出用户收藏（`is_bookmarked=true`）的推文，按 `bookmarked_at` 倒序，附带 `local_markdown_path` |
 | **合并导出清单 Markdown** | `xt --export 100 [--min-likes 50] [-o <path>] --json` | 将本地推文合并导出为单个 Markdown 文件（默认 200 条） |
 | **按 ID 批量独立导出** | `xt --export-ids <ID1> <ID2>... [--download-videos] [--author-replies] --json` | 为每篇生成独立 Page Bundle（本地缺失先在线补抓；**不支持 `-o`**） |
 | **级联删除演练预览** | `xt --delete <条件> --dry-run --json` | 安全预览拟删除的推文数与磁盘目录/文件，不执行真实删除 |
@@ -138,7 +138,7 @@ xt() {
     "downloadedVideos": []
   }
   ```
-* `--list` / `--search` / `--user` / `--x-list`（加 `--json`）：返回 `Tweet[]` JSON 数组（字段同上方 `tweet` 对象，注意点赞字段名为 `like_count`、ID 字段名为 `tweet_id`）。
+* `--list` / `--search` / `--user` / `--x-list`（加 `--json`）：返回 `Tweet[]` JSON 数组（字段同上方 `tweet` 对象，注意点赞字段名为 `like_count`、ID 字段名为 `tweet_id`），并额外附带 `local_markdown_path: string | null`——若该推文已在本地导出（优先匹配 `articles/{author}/{tweet_id}/index.md`，兼容旧版 `tweet_{tweet_id}_{author}.md`），返回其绝对路径；尚未落盘则返回 `null`。
 * `--fetch-only` / `--recommended`（加 `--json`）：`{ "fetched": 20, "inserted": 12, "skipped": 8 }`
 * `--trends --json`：返回 `TrendTopic[]` 数组（含 `rank`, `name`, `domain`, `tweet_count`, `query`, `category`）。
 * `--trends-digest` / `--report-only`（加 `--json`）：`{ "status": "ok", "reportFile": "/.../reports/....md" }`
@@ -163,12 +163,12 @@ xt --search "Claude Agent lang:zh -crypto" --search-type live --limit 20 --min-l
 ```
 常用 X 高级搜索语法：`lang:zh`（限定语言）、`min_faves:500`（服务端预筛高赞）、`from:sama`（限定作者）、`-airdrop`（排除噪音词）。
 
-#### C. 查阅用户已收藏的推文并批量导出
+#### C. 查阅用户已收藏的推文并定位本地文档 / 批量导出
 ```bash
-# 1. 列出最近收藏的 30 篇推文
+# 1. 列出最近收藏的 30 篇推文（含 local_markdown_path；已落盘可直接读取，未落盘为 null）
 xt --list 30 --bookmarked --json 2>/dev/null
 
-# 2. 按需将挑选出的 ID 批量导出为自包含 Page Bundle
+# 2. 对 local_markdown_path 为 null 的推文，按需批量导出为自包含 Page Bundle
 xt --export-ids 2094624092015992854 2094123456789012345 --json 2>/dev/null
 ```
 
