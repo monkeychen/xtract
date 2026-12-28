@@ -58,6 +58,15 @@ export interface Tweet {
   local_markdown_path?: string | null;
 }
 
+export interface TweetBrief {
+  tweet_id: string;
+  title: string;
+  author_username: string;
+  url: string;
+  bookmarked_at: string | null;
+  local_markdown_path: string | null;
+}
+
 export interface TrendTopic {
   rank: number;
   name: string;

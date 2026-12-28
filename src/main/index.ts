@@ -7,6 +7,7 @@ import {
   formatTweetTable,
   formatTrendsTable,
   formatTweetDetail,
+  toTweetBrief,
 } from './cli/format.js';
 import { isTweetContentIncomplete, extractTweetId } from './client/parser.js';
 import {
@@ -82,6 +83,7 @@ if (isCLI) {
     .option('--x-list <listId>', '指定 X 列表 ID 或 URL，抓取该列表的最新推文')
     .option('--list [limit]', '查看已抓取推文列表 (默认 20 条)')
     .option('--bookmarked', '仅列出已收藏的推文（搭配 --list 使用）')
+    .option('--brief', '搭配 --list --json 输出精简元信息（省略正文 text，仅含 ID、标题、作者、链接、收藏时间与本地路径）')
     .option('--view <tweetId>', '查看指定 ID 或 URL 的推文全文详情，并默认导出为独立 Markdown 文档')
     .option('--no-export-md', '查看单篇推文时关闭自动导出 Markdown')
     .option('--download-videos', '查看或导出推文时，将推文及专栏内嵌推文中的视频流式下载至 Page Bundle videos/ 目录')
@@ -158,13 +160,27 @@ if (isCLI) {
       // 若事件循环已排空则自然退出，timer 不阻止进程结束
       (t as any).unref?.();
     };
-    const withLocalMarkdownPath = <T extends { tweet_id: string; author_username: string }>(
+    const isBrief = Boolean(options.brief);
+    const formatJsonTweets = <
+      T extends {
+        tweet_id: string;
+        author_username: string;
+        text: string;
+        bookmarked_at?: string;
+      },
+    >(
       items: T[]
     ) =>
-      items.map((t) => ({
-        ...t,
-        local_markdown_path: storage.resolveLocalMarkdownPath(t),
-      }));
+      items.map((t) => {
+        const localMarkdownPath = storage.resolveLocalMarkdownPath(t);
+        if (isBrief) {
+          return toTweetBrief(t, localMarkdownPath);
+        }
+        return {
+          ...t,
+          local_markdown_path: localMarkdownPath,
+        };
+      });
 
     try {
       const cliContentTypes = resolveCliContentTypes({
@@ -202,7 +218,7 @@ if (isCLI) {
         });
 
         if (isJson) {
-          process.stdout.write(JSON.stringify(withLocalMarkdownPath(tweets), null, 2) + '\n');
+          process.stdout.write(JSON.stringify(formatJsonTweets(tweets), null, 2) + '\n');
         } else {
           if (tweets.length === 0) {
             process.stdout.write(
@@ -539,7 +555,7 @@ if (isCLI) {
           timeout,
         });
         if (isJson) {
-          process.stdout.write(JSON.stringify(withLocalMarkdownPath(tweets), null, 2) + '\n');
+          process.stdout.write(JSON.stringify(formatJsonTweets(tweets), null, 2) + '\n');
         } else {
           process.stdout.write(formatTweetTable(tweets, `搜索 '${options.search}' 结果`, cmdHint));
         }
@@ -559,7 +575,7 @@ if (isCLI) {
       if (options.user) {
         const { tweets } = await pipeline.fetchUserAndStore(options.user, limit, timeout);
         if (isJson) {
-          process.stdout.write(JSON.stringify(withLocalMarkdownPath(tweets), null, 2) + '\n');
+          process.stdout.write(JSON.stringify(formatJsonTweets(tweets), null, 2) + '\n');
         } else {
           process.stdout.write(formatTweetTable(tweets, `博主 @${options.user} 推文`, cmdHint));
         }
@@ -571,7 +587,7 @@ if (isCLI) {
       if (options.xList) {
         const { tweets } = await pipeline.fetchListAndStore(options.xList, limit, timeout);
         if (isJson) {
-          process.stdout.write(JSON.stringify(withLocalMarkdownPath(tweets), null, 2) + '\n');
+          process.stdout.write(JSON.stringify(formatJsonTweets(tweets), null, 2) + '\n');
         } else {
           process.stdout.write(formatTweetTable(tweets, `X 列表推文`, cmdHint));
         }

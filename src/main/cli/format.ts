@@ -1,4 +1,41 @@
-import type { Tweet, TrendTopic } from '../types.js';
+import type { Tweet, TweetBrief, TrendTopic } from '../types.js';
+
+const BRIEF_TITLE_MAX_LEN = 80;
+
+/**
+ * 从推文正文中提取用于 CLI 精简输出的纯文本标题：
+ * - 取首个非空行；
+ * - 剥离 Markdown 标题前缀（如 `# 标题`）；
+ * - 超过 80 字符时截断并追加省略号。
+ */
+export function extractTweetTitle(rawText = ''): string {
+  const firstLine = (rawText || '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0);
+  if (!firstLine) return '';
+  const cleaned = firstLine.replace(/^#+\s*/, '').trim();
+  if (cleaned.length <= BRIEF_TITLE_MAX_LEN) return cleaned;
+  return `${cleaned.slice(0, BRIEF_TITLE_MAX_LEN)}...`;
+}
+
+/**
+ * 将推文记录投影为 `--brief --json` 精简元信息结构（省略正文 text）。
+ */
+export function toTweetBrief(
+  tweet: Pick<Tweet, 'tweet_id' | 'author_username' | 'text' | 'bookmarked_at'>,
+  localMarkdownPath: string | null
+): TweetBrief {
+  const authorUsername = (tweet.author_username || '').trim() || 'unknown';
+  return {
+    tweet_id: String(tweet.tweet_id),
+    title: extractTweetTitle(tweet.text),
+    author_username: authorUsername,
+    url: `https://x.com/${authorUsername}/status/${tweet.tweet_id}`,
+    bookmarked_at: tweet.bookmarked_at ?? null,
+    local_markdown_path: localMarkdownPath,
+  };
+}
 
 /**
  * 命令前缀：打包用户没有 pnpm，提示必须是可直接复制执行的真实命令。

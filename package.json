@@ -20,7 +20,7 @@
     "lint": "eslint .",
     "format": "prettier --write \"src/**/*.{ts,tsx}\" \"tests/**/*.ts\" \"scripts/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx}\" \"tests/**/*.ts\" \"scripts/**/*.ts\"",
-    "verify": "pnpm lint && pnpm test && tsc --noEmit && pnpm build && pnpm pack:dir && pnpm smoke"
+    "verify": "pnpm lint && pnpm test && tsc --noEmit && pnpm build && pnpm package:dir && pnpm smoke"
   },
   "keywords": [
     "twitter",

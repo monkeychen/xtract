@@ -60,6 +60,7 @@ Options:
   --x-list <listId>                     指定 X 列表 ID 或 URL，抓取该列表的最新推文
   --list [limit]                        查看已抓取推文列表 (默认 20 条)
   --bookmarked                          仅列出已收藏的推文（搭配 --list 使用）
+  --brief                               搭配 --list --json 输出精简元信息（省略正文 text，仅含 ID、标题、作者、链接、收藏时间与本地路径）
   --view <tweetId>                      查看指定 ID 或 URL 的推文全文详情，并默认导出为独立 Markdown 文档
   --no-export-md                        查看单篇推文时关闭自动导出 Markdown
   --download-videos                     导出单推 / 批量归档时一并流式下载 MP4 视频至本地 videos/ 目录
@@ -188,6 +189,9 @@ Options:
   # 输出纯 JSON（每条推文附带 local_markdown_path 字段，已导出则返回绝对路径，未导出为 null）
   pnpm dev:cli -- --list 50 --bookmarked --json
 
+  # 输出精简目录 JSON（省略正文 text，仅含 tweet_id / title / author_username / url / bookmarked_at / local_markdown_path）
+  pnpm dev:cli -- --list 50 --bookmarked --brief --json
+
   # 按互动门槛筛选（如仅看点赞 >= 500 的爆款推文）
   pnpm dev:cli -- --list 20 --min-likes 500
   ```
@@ -195,6 +199,7 @@ Options:
   * 搭配 `--json` 时，返回 `Tweet[]` 数组，并在每条推文对象上附带 `local_markdown_path: string | null`：
     * 若该推文已导出到本地磁盘，返回绝对路径（优先命中标准 Page Bundle `articles/{author}/{tweet_id}/index.md`，兼容旧版 `articles/tweet_{tweet_id}_{author}.md`）；
     * 若仅存于 SQLite 尚未导出为独立 Markdown，返回 `null`（可进一步用 `--view <id>` 或 `--export-ids <ids...>` 导出落盘）。
+  * 额外搭配 `--brief` 时，省略大段正文 `text`，每条仅输出固定 6 字段对象：`{ tweet_id, title, author_username, url, bookmarked_at, local_markdown_path }`，适合高频目录检索与 Agent 管道消费。
 * **展示字段**：
   * `#`：序号
   * `作者`：博主昵称与 `@handle`

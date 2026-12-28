@@ -78,6 +78,7 @@ describe('End-to-End (E2E) CLI & Pipeline Integration', () => {
     expect(stdout).toContain('--content-types');
     expect(stdout).toContain('--download-videos');
     expect(stdout).toContain('--bookmarked');
+    expect(stdout).toContain('--brief');
   }, 15000);
 
   it('E2E: --list --json returns pure valid JSON array from SQLite', async () => {
@@ -224,6 +225,79 @@ describe('End-to-End (E2E) CLI & Pipeline Integration', () => {
       expect(parsed[1].tweet_id).toBe('cli_bm_3');
       expect(parsed[1].is_bookmarked).toBe(true);
       expect(parsed[1].local_markdown_path).toBeNull();
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    }
+  }, 15000);
+
+  it('E2E: --list 50 --bookmarked --brief --json returns compact 6-field metadata without body text', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'xtract_cli_brief_'));
+    try {
+      const articlesDir = path.join(tmpRoot, 'articles');
+      const storage = new Storage(path.join(tmpRoot, 'data', 'tweets.db'), articlesDir);
+      storage.saveTweets([
+        {
+          tweet_id: 'brief_1',
+          text: '# Building Agentic CLIs\n\nLong article body that must NOT appear in brief JSON output.',
+          author_id: 'u1',
+          author_name: 'Alice',
+          author_username: 'alice_dev',
+          created_at: '2026-12-20T10:00:00Z',
+          like_count: 120,
+          retweet_count: 15,
+          is_article: true,
+        },
+        {
+          tweet_id: 'brief_2',
+          text: 'Quick note without markdown export yet',
+          author_id: 'u2',
+          author_name: 'Bob',
+          author_username: 'bob_dev',
+          created_at: '2026-12-21T10:00:00Z',
+          like_count: 30,
+          retweet_count: 2,
+        },
+      ]);
+      storage.setTweetBookmarked('brief_2', true);
+      storage.setTweetBookmarked('brief_1', true);
+      (storage as any).db
+        .prepare('UPDATE tweets SET bookmarked_at = ? WHERE tweet_id = ?')
+        .run('2026-12-27T01:00:00.000Z', 'brief_2');
+      (storage as any).db
+        .prepare('UPDATE tweets SET bookmarked_at = ? WHERE tweet_id = ?')
+        .run('2026-12-27T02:00:00.000Z', 'brief_1');
+
+      const exported = await storage.exportSingleTweetMarkdown('brief_1', {
+        downloadImages: false,
+        downloadVideos: false,
+      });
+      storage.close();
+
+      const { stdout, exitCode } = await runCli(
+        ['--list', '50', '--bookmarked', '--brief', '--json'],
+        { XTRACT_STORAGE_ROOT: tmpRoot }
+      );
+      expect(exitCode).toBe(0);
+      const parsed = JSON.parse(stdout.trim());
+      expect(parsed).toEqual([
+        {
+          tweet_id: 'brief_1',
+          title: 'Building Agentic CLIs',
+          author_username: 'alice_dev',
+          url: 'https://x.com/alice_dev/status/brief_1',
+          bookmarked_at: '2026-12-27T02:00:00.000Z',
+          local_markdown_path: path.resolve(exported.filePath),
+        },
+        {
+          tweet_id: 'brief_2',
+          title: 'Quick note without markdown export yet',
+          author_username: 'bob_dev',
+          url: 'https://x.com/bob_dev/status/brief_2',
+          bookmarked_at: '2026-12-27T01:00:00.000Z',
+          local_markdown_path: null,
+        },
+      ]);
+      expect(parsed[0]).not.toHaveProperty('text');
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     }
