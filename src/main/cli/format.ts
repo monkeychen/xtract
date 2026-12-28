@@ -57,8 +57,8 @@ export function formatTweetTable(tweets: Tweet[], title: string, cmd = 'pnpm dev
 
   lines.push('─'.repeat(80));
   lines.push('💡 提示：');
-  lines.push(`• 查看单篇推文全文及多媒体：${cmd} --view <推文ID>`);
-  lines.push(`• 导出全量推文为 Markdown 查阅：${cmd} --export\n`);
+  lines.push(`• 查看并保存单篇推文全文：${cmd} view <推文ID或URL>`);
+  lines.push(`• 批量导出已收藏推文：${cmd} export --bookmarked -o <目标目录>\n`);
 
   return lines.join('\n');
 }
