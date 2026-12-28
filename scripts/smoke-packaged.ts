@@ -47,7 +47,7 @@ function findPackagedBinary(): string | null {
 
 /** 产物缺失时给出与当前平台匹配的构建指引 */
 function packagingHint(): string {
-  return process.platform === 'win32' ? 'pnpm exec electron-builder --win --publish never' : 'pnpm pack:dir';
+  return process.platform === 'win32' ? 'pnpm exec electron-builder --win --publish never' : 'pnpm package:dir';
 }
 
 function makeIsolatedRoot(): string {
@@ -163,22 +163,31 @@ async function main(): Promise<void> {
       record('--version', false, String(e?.message || e));
     }
 
-    // 形态 2b：--help（含新增批量选项，防止选项定义与实际产物脱节）
+    // 形态 2b：--help（含 v0.2.0 核心单层动词，防止命令注册与打包产物脱节）
     try {
       const r = await runBinary(binary, ['--help'], isolatedEnv, 30_000);
-      const ok = r.code === 0 && r.stdout.includes('--list') && r.stdout.includes('--export-ids');
-      record('--help', ok, `exit=${r.code} 含 --list=${r.stdout.includes('--list')} 含 --export-ids=${r.stdout.includes('--export-ids')}`);
+      const requiredCmds = ['auth', 'fetch', 'view', 'download', 'export', 'list', 'bookmark', 'delete'];
+      const hasAll = requiredCmds.every((c) => r.stdout.includes(c));
+      const ok = r.code === 0 && hasAll && !r.stdout.includes('--fetch-only');
+      record('--help', ok, `exit=${r.code} 8动词完整=${hasAll} 已剥离旧flag=${!r.stdout.includes('--fetch-only')}`);
     } catch (e: any) {
       record('--help', false, String(e?.message || e));
     }
 
-    // 形态 3：--list 打包态读 SQLite（隔离临时库 → 首次为空库提示）
+    // 形态 3：list -n 1 --json 打包态读 SQLite（隔离临时库 → 统一信封 { ok: true, data: [] }）
     try {
-      const r = await runBinary(binary, ['--list', '1'], isolatedEnv, 60_000);
-      const ok = r.code === 0;
-      record('--list 1 (打包态读 SQLite)', ok, `exit=${r.code} stdout=${r.stdout.trim().split('\n')[0] || '(空)'} stderr=${r.stderr.trim().split('\n')[0] || '(空)'}`);
+      const r = await runBinary(binary, ['list', '-n', '1', '--json'], isolatedEnv, 60_000);
+      let jsonOk = false;
+      try {
+        const parsed = JSON.parse(r.stdout.trim());
+        jsonOk = parsed.ok === true && Array.isArray(parsed.data);
+      } catch {
+        jsonOk = false;
+      }
+      const ok = r.code === 0 && jsonOk;
+      record('list -n 1 --json (打包态读 SQLite)', ok, `exit=${r.code} jsonOk=${jsonOk} stdout=${r.stdout.trim().replace(/\s+/g, ' ').slice(0, 80)}`);
     } catch (e: any) {
-      record('--list 1 (打包态读 SQLite)', false, String(e?.message || e));
+      record('list -n 1 --json (打包态读 SQLite)', false, String(e?.message || e));
     }
 
     // 形态 1：无参 → GUI 存活

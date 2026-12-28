@@ -294,14 +294,14 @@ describe('CLI 提示使用可执行命令前缀', () => {
 
   it('开发态应提示 pnpm dev:cli --', () => {
     const out = formatTweetTable([tweet], '列表', 'pnpm dev:cli --');
-    expect(out).toContain('pnpm dev:cli -- --view');
-    expect(out).toContain('pnpm dev:cli -- --export');
+    expect(out).toContain('pnpm dev:cli -- view');
+    expect(out).toContain('pnpm dev:cli -- export');
   });
 
   it('打包态应提示真实可执行文件路径（可直接复制执行）', () => {
     const exe = '/Applications/Xtract.app/Contents/MacOS/Xtract';
     const out = formatTweetTable([tweet], '列表', `"${exe}"`);
-    expect(out).toContain(`"${exe}" --view`);
+    expect(out).toContain(`"${exe}" view`);
     expect(out).not.toContain('pnpm');
   });
 
