@@ -7,6 +7,8 @@ import { IPC_CHANNELS } from '../src/preload/channels.js';
 import { xtractApiImplementation } from '../src/preload/index.js';
 import { registerIpcHandlers, _resetRegisteredForTest } from '../src/main/ipc/index.js';
 
+const PKG_VERSION: string = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf-8')).version;
+
 // Mock electron
 const mockHandlers = new Map<string, (...args: any[]) => any>();
 const mockSend = vi.fn();
@@ -162,7 +164,7 @@ describe('Preload & IPC Communication Bridge', () => {
       expect(typeof config.reportsDir).toBe('string');
       expect(typeof config.configEnvPath).toBe('string');
       expect(typeof config.appVersion).toBe('string');
-      expect(config.appVersion).toBe('0.1.7');
+      expect(config.appVersion).toBe(PKG_VERSION);
       // 子目录由 path.join 生成，Windows 上是反斜杠——断言必须用同源构造而非字面斜杠模板串
       expect(config.dataDir).toBe(path.join(config.storageRoot, 'data'));
       expect(config.articlesDir).toBe(path.join(config.storageRoot, 'articles'));
@@ -242,7 +244,7 @@ describe('Preload & IPC Communication Bridge', () => {
     expect(res).toBe('/Users/test/SelectedDirectory');
   });
 
-  it('CONFIG_GET 必须在开发态屏蔽 Electron 内核版本，永远返回业务版本 0.1.7', async () => {
+  it('CONFIG_GET 必须在开发态屏蔽 Electron 内核版本，永远返回 package.json 业务版本', async () => {
     const electron = await import('electron');
     // 模拟开发态：未打包，app.getVersion() 返回 Electron 引擎版本
     (electron.app as any).isPackaged = false;
@@ -252,7 +254,7 @@ describe('Preload & IPC Communication Bridge', () => {
     registerIpcHandlers(undefined, { force: true });
 
     const config = await xtractApiImplementation.getConfig();
-    expect(config.appVersion).toBe('0.1.7');
+    expect(config.appVersion).toBe(PKG_VERSION);
     expect(config.appVersion).not.toBe('42.11.8');
 
     // 模拟打包态：已打包，app.getVersion() 返回打包应用版本

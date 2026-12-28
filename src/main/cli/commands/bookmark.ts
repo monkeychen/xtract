@@ -5,7 +5,7 @@ import { emitJsonOk, type CliDependencies } from '../context.js';
 export function registerBookmarkCommand(program: Command, deps: CliDependencies): void {
   program
     .command('bookmark <ids...>')
-    .description('收藏或取消收藏本地库中的推文')
+    .description('给本地推文加/取消收藏星标（查看或导出已收藏请用 list --bookmarked / export --bookmarked）')
     .option('--remove', '取消收藏指定推文')
     .option('--json', '以统一 JSON 信封输出至 stdout')
     .action(async (rawIds: string[], opts) => {

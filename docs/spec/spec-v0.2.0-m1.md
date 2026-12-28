@@ -191,4 +191,27 @@ src/main/
 | **T3** | 拆分实现 8 个 CLI 命令模块与新 `cli/index.ts` 路由，瘦身 `src/main/index.ts`（TDD） | AC15.1–AC22.1 | T1, T2 | ✅ 完成（49/49 绿） |
 | **T4** | 重构 CLI E2E 测试（`tests/e2e.test.ts`）与打包 Smoke 脚本（`scripts/smoke-packaged.ts`），升级版本号至 `0.2.0` | AC15.1–AC22.2 | T3 | ✅ 完成（55/55 绿） |
 | **T5** | 同步更新用户文档（`docs/cli-reference.md`、`README.md`、`GEMINI.md`、`docs/prd/README.md`，归档旧版 `docs/prd/v0.2.0.md`）与 `.agents/skills/xtract/SKILL.md` | AC22.2 | T4 | ✅ 完成 |
-| **T6** | 全量运行五道交付门禁 `pnpm verify` 并在本 Spec 追加「验收记录」 | AC22.2 | T5 | ⏳ 待开始 |
+| **T6** | 全量运行五道交付门禁 `pnpm verify` 并在本 Spec 追加「验收记录」 | AC22.2 | T5 | ✅ 完成（449/449 + Smoke 4/4） |
+
+---
+
+## 7. 验收记录（2026-12-28）
+
+### 7.1 全量五道质量交付门禁（`pnpm verify`）
+
+| 门禁 | 执行命令 | 结果 | 摘要证据 |
+| :--- | :--- | :---: | :--- |
+| **1. 代码风格** | `pnpm lint` | ✅ 通过 | `0 errors`（18 条存量渲染层 React Hook warning，本次变更 0 新增 warning） |
+| **2. 自动化测试** | `pnpm test` | ✅ 通过 | **33/33 文件，449/449 用例全绿（100%）**；含 `cli-argv`(30)、`cli-output`(2)、`cli-brief`(6)、`cli-commands`(11)、`cli-batch`(13)、`e2e`(10)、`gui-workbench.e2e`(27) 全覆盖 |
+| **3. 静态类型** | `npx tsc --noEmit` | ✅ 通过 | `0 errors` |
+| **4. 生产构建** | `pnpm build` | ✅ 通过 | Renderer + Electron Main（`dist-electron/main/index.js`）+ Preload 0 Error |
+| **5. 打包产物 Smoke** | `pnpm package:dir && pnpm smoke` | ✅ 通过 | **4/4 全绿**：`--version`=`0.2.0`、`--help`（8 动词完整且剥离旧 flag）、`list -n 1 --json`（`{"ok":true,"data":[]}`）、无参启动 GUI 存活 |
+
+### 7.2 打包产物真机抽查证据
+
+1. `release/mac-arm64/Xtract.app/Contents/MacOS/Xtract --help`：仅列出 8 个单层动词（`auth`、`fetch`、`view`、`download`、`export`、`list`、`bookmark`、`delete`），零嵌套子命令、零旧版扁平 flag。
+2. `release/mac-arm64/Xtract.app/Contents/MacOS/Xtract list -n 2 --bookmarked --brief --json 2>/dev/null`：退出码 `0`，stdout 返回严格统一信封 `{ "ok": true, "data": [ ... ] }`，每条精确包含 6 字段（`tweet_id`、`title`、`author_username`、`url`、`bookmarked_at`、`local_markdown_path`）。
+
+### 7.3 遗留与后续事项
+- 本里程碑验收无遗留阻塞缺陷；
+- 若需发布正式 `v0.2.0`：按 `~/.gemini/dev-workflow.md` 阶段三编写 `docs/release/release-v0.2.0.md`、归档 `docs/archive/v0.2.0/`、打 tag `v0.2.0`，并执行 `pnpm package:mac` 生成新 DMG 覆盖安装 `/Applications/Xtract.app`。
