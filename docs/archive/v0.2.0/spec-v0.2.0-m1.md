@@ -8,7 +8,7 @@ status: approved
 
 # Xtract M1 技术设计规格：v0.2.0 单层动词 CLI 架构重构
 
-> **所属版本**：[PRD-v0.2.0.md](../prd/PRD-v0.2.0.md)  
+> **所属版本**：[PRD-v0.2.0.md](PRD-v0.2.0.md)  
 > **里程碑**：M1  
 > **状态**：✅ 已评审通过（Approved）  
 > **前端原型**：本里程碑不涉及前端 UI 变更，跳过 prototype。
