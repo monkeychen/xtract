@@ -13,7 +13,8 @@ Xtract 是一款面向专业技术人员与创作者的高信噪比 X (Twitter) 
 
 | 关注维度 | 权威文档 | 核心职责 |
 | :--- | :--- | :--- |
-| **产品需求与业务规格** | [`docs/prd/`](file:///Users/chenzhian/workspace/ai/xtract/docs/prd/README.md) | 版本策略与索引 (README)、已交付完整规格 (v0.1.0)、演进路线图 (v0.2.0)、重大功能剥离记录 |
+| **产品需求与业务规格** | [`docs/prd/`](file:///Users/chenzhian/workspace/ai/xtract/docs/prd/README.md) | 版本策略与索引 (README)、各版本 `PRD-vx.y.z.md` 与历史规格快照 |
+| **里程碑技术设计 (Spec)** | [`docs/spec/`](file:///Users/chenzhian/workspace/ai/xtract/docs/spec/) | 每个里程碑的详细技术设计 `spec-vx.y.z-m<n>.md`、测试清单、Task 拆分与验收记录 |
 | **系统总体架构 (HLD)** | [`docs/architecture.md`](file:///Users/chenzhian/workspace/ai/xtract/docs/architecture.md) | 系统分层、数据流向、IPC 通信契约、安全隔离模型与容灾机制 |
 | **核心机制与详细设计 (LLD)** | [`docs/detailed_design.md`](file:///Users/chenzhian/workspace/ai/xtract/docs/detailed_design.md) | 抓取早停过滤、视频代理穿透、追评受控、级联删除、7大主流模型端点规范 |
 | **研发日志与踩坑复盘** | [`docs/vibe-coding-log.md`](file:///Users/chenzhian/workspace/ai/xtract/docs/vibe-coding-log.md) | 历史攻坚踩坑记录、技术权衡理由与设计复盘 |
@@ -21,8 +22,7 @@ Xtract 是一款面向专业技术人员与创作者的高信噪比 X (Twitter) 
 | **CLI 命令与工作流** | [`docs/cli-reference.md`](file:///Users/chenzhian/workspace/ai/xtract/docs/cli-reference.md) | 全部命令行参数详解、用法示例与典型工作流场景 |
 | **凭据与模型配置** | [`docs/configuration.md`](file:///Users/chenzhian/workspace/ai/xtract/docs/configuration.md) | X 会话凭据、网络代理、7 大模型端点解析规则与双轨认证 |
 | **部署与运维** | [`docs/operations.md`](file:///Users/chenzhian/workspace/ai/xtract/docs/operations.md) | 定时任务（cron / launchd）、存储架构与数据目录规范、FAQ |
-| **研发流程与交付规约** | [`dev-workflow.md`](file:///Users/chenzhian/workspace/ai/xtract/dev-workflow.md) | Vibe-Coding 5步研发闭环、门禁检查流程与 Git 规范 |
-| **敏捷功能演进** | [`openspec/`](file:///Users/chenzhian/workspace/ai/xtract/openspec/) | 每个增量变更的 Proposal、Delta Spec、Technical Design 与 Tasks |
+| **研发流程与交付规约** | `~/.gemini/dev-workflow.md` | 全局 Vibe-Coding 流程（PRD → Spec → 原型 → TDD → 验收 → Release → 归档） |
 
 ---
 
@@ -55,16 +55,19 @@ xtract/
 ├── README.md               # 外部用户说明书与快速上手
 ├── dev-workflow.md         # 研发流程与门禁规范
 ├── docs/                   # 架构、详细设计、用户文档、产品版本库与复盘沉淀
-│   ├── prd/                # 版本化 PRD 体系 (README 索引, v0.1.0 已交付规格, v0.2.0 路线图)
+│   ├── prd/                # 版本化 PRD 体系 (README 索引, PRD-vx.y.z.md)
+│   ├── spec/               # 活跃里程碑技术设计 (spec-vx.y.z-m<n>.md)
+│   ├── release/            # 版本交付记录 (release-vx.y.z.md)
+│   ├── archive/            # 已交付版本整组归档 (archive/vx.y.z/)
 │   ├── architecture.md     # 高层架构 (HLD)
 │   ├── detailed_design.md  # 详细设计 (LLD)
 │   ├── cli-reference.md    # CLI 完整命令手册与工作流场景
 │   ├── configuration.md    # 凭据、代理与多模型端点配置
 │   ├── operations.md       # 定时任务、存储架构与 FAQ
 │   └── vibe-coding-log.md  # 研发踩坑与复盘日志
-├── openspec/               # 增量变更规范体系
 ├── src/
-│   ├── main/               # Electron 主进程 & CLI 核心引擎 (client/storage/llm/pipeline)
+│   ├── main/               # Electron 主进程 & CLI 核心引擎 (cli/client/storage/llm/pipeline)
+│   │   ├── cli/            # v0.2.0 单层动词 CLI（index/argv/output/format/commands/*）
 │   │   └── auth/           # X 凭证导入：chrome-cookie 纯解密层 + 浏览器登录态编排层
 │   ├── preload/            # 安全隔离桥梁 (ContextBridge)
 │   └── renderer/           # GUI 工作台前端 (React 19 + 手写 CSS 设计令牌，无 UI 框架)
@@ -83,23 +86,22 @@ xtract/
 ### 常用运行命令
 - 依赖安装：`pnpm install`
 - 启动 GUI 桌面应用（开发态）：`pnpm dev`
-- 运行 Headless CLI 命令（开发态）：`pnpm dev:cli -- [命令选项]`
-  - 拉取关注流（严格仅 Following）：`pnpm dev:cli -- --fetch-only [--limit 20] [--all-tweets]`
-  - 拉取推荐流（For You）：`pnpm dev:cli -- --recommended [--limit 20] [--all-tweets]`
-  - 查看全网趋势榜单：`pnpm dev:cli -- --trends [--category tech|all|business]`
-  - 全网趋势深度研报：`pnpm dev:cli -- --trends-digest [--hours 24] [--provider qwen-token-plan]`
-  - 关键词实时搜索：`pnpm dev:cli -- --search "<关键词>" [--min-likes 50]`
-  - 查看或导出单推：`pnpm dev:cli -- --view <tweetId|url> [--download-videos] [--author-replies | --no-author-replies]`
-  - 级联删除推文及本地文件：`pnpm dev:cli -- --delete <tweetId|url>... [-y]`（可传多个 ID/URL 批量删除）
-  - 按 ID 批量导出独立归档：`pnpm dev:cli -- --export-ids <tweetId|url>... [--download-videos]`
-  - 检索本地推文：`pnpm dev:cli -- --list [数量]`
-- 本地打包（自动前置 `pnpm pack:clean` 清理历史 `release/` 产物）：`pnpm pack:mac` / `pnpm pack:win` / `pnpm pack:all`
+- 运行 Headless CLI 命令（开发态，v0.2.0 单层动词体系）：`pnpm dev:cli -- <command> [options]`
+  - 检查认证：`pnpm dev:cli -- auth [--json]`
+  - 五维采集：`pnpm dev:cli -- fetch --following|--recommended|--user <h>|--list <id>|--search <q> [-n 20] [--all-tweets]`
+  - 查看单篇（默认保存本地）：`pnpm dev:cli -- view <tweetId|url> [-o <path>] [--videos] [--replies] [--no-save]`
+  - 单篇/批量下载归档：`pnpm dev:cli -- download <tweetId|url>... [-o <dir>] [--videos] [--replies]`
+  - 统一批量导出：`pnpm dev:cli -- export [ids...|--bookmarked|--user <h>] [--mode separate|merged] [-o <dir>]`
+  - 检索本地推文：`pnpm dev:cli -- list [-n 20] [--bookmarked] [--brief] [--query <kw>] [--json]`
+  - 收藏管理：`pnpm dev:cli -- bookmark <tweetId|url>... [--remove]`
+  - 级联删除：`pnpm dev:cli -- delete [ids...|--user <h>|--older-than 30d] [--dry-run] [-y]`
+- 本地打包（自动前置 `pnpm package:clean` 清理历史 `release/` 产物）：`pnpm package:mac` / `pnpm package:win` / `pnpm package:all`
 
 ### 五道质量验收门禁 (交付必须 100% 通过)
 每一次迭代交付前，必须主动全量跑通五道门禁。**统一入口是一条命令**：
 
 ```bash
-pnpm verify     # 依次执行：pnpm lint && pnpm test && tsc --noEmit && pnpm build && pnpm pack:dir && pnpm smoke
+pnpm verify     # 依次执行：pnpm lint && pnpm test && tsc --noEmit && pnpm build && pnpm package:dir && pnpm smoke
 ```
 
 任一环节失败即中断并返回非零退出码。五道门禁的明细：
@@ -107,7 +109,7 @@ pnpm verify     # 依次执行：pnpm lint && pnpm test && tsc --noEmit && pnpm 
 2. **测试套件门禁**：`pnpm test`（覆盖存储、网络嗅探、大模型调度、组件逻辑与 E2E，0 Failed）；其中 GUI E2E 依赖真实 Vite+Chrome，仅在本地执行（CI 自动排除），CI 上为纯单元/集成门禁；
 3. **静态类型门禁**：`npx tsc --noEmit`（强类型校验，0 Error）；
 4. **构建打包门禁**：`pnpm build`（vite 生产构建 + Electron 主进程/预加载编译，0 Error）；
-5. **打包产物 Smoke 门禁**：`pnpm pack:dir && pnpm smoke`（对真实 Xtract.app 产物验证三种启动形态：无参 GUI 存活、`--version`/`--help` 输出正确、`--list` 打包态读 SQLite；全部子进程注入隔离临时数据目录，绝不触碰用户真实数据）。
+5. **打包产物 Smoke 门禁**：`pnpm package:dir && pnpm smoke`（对真实 Xtract.app 产物验证三种启动形态：无参 GUI 存活、`--version`/`--help` 输出正确、`list -n 1 --json` 打包态读 SQLite；全部子进程注入隔离临时数据目录，绝不触碰用户真实数据）。
 
 第 5 道门禁存在的原因：CLI/GUI 模式判定依赖 argv 结构，开发态测试全部通过也拦不住「打包后 argv 少一层脚本路径」这类形态差异（历史上真实发生过 dmg 用户完全进不了 CLI 的 P0 缺陷）。
 

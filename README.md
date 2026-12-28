@@ -1,6 +1,6 @@
 # 🗞️ Xtract - X (Twitter) Intelligence Radar & AI Digest
 
-[![Version](https://img.shields.io/badge/version-0.1.7-informational.svg)](docs/prd/README.md)
+[![Version](https://img.shields.io/badge/version-0.2.0-informational.svg)](docs/prd/README.md)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-brightgreen.svg)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue.svg)](https://www.typescriptlang.org/)
@@ -113,9 +113,9 @@ DMG 安装后即可直接使用，**不需要安装任何开发工具**。
 # 先打开「终端」，再执行（下面两行按需替换为你的实际安装路径）
 XT="/Applications/Xtract.app/Contents/MacOS/Xtract"
 
-"$XT" --help            # 查看全部选项
+"$XT" --help            # 查看全部命令
 "$XT" --version         # 查看版本
-"$XT" --list 20         # 检索本地已抓推文
+"$XT" list -n 20        # 检索本地已抓推文
 ```
 
 ### 开发者（源码运行）
@@ -124,26 +124,24 @@ XT="/Applications/Xtract.app/Contents/MacOS/Xtract"
 pnpm dev:cli -- --help
 ```
 
-### 速查表
+### 速查表（v0.2.0 单层动词体系）
 
-下表 `XT` 代表可执行文件路径（安装用户）或 `pnpm dev:cli --`（开发者）。
+下表 `XT` 代表 `xtract`（安装用户快捷方式）或 `pnpm dev:cli --`（开发者）。所有命令均支持 `--json` 输出统一信封 `{ "ok": true, "data": ... }`。
 
 | 目的 | 命令 |
 | :--- | :--- |
-| 拉取关注流（仅入库） | `XT --fetch-only --limit 20` |
-| 拉取推荐流 (For You) | `XT --recommended --limit 20` |
-| 离线生成今日早报 | `XT --report-only --hours 24` |
-| 关键词全网实时搜索（含短/长推） | `XT --search "AI Agent" --content-types article,note,short --min-likes 50` |
-| 抓取某博主全部推文 | `XT --user karpathy --all-tweets` |
-| 抓取指定 X 列表 | `XT --x-list 2100985900734062922` |
-| 查看/同步单篇推文并下载视频 | `XT --view <推文ID或URL> --download-videos` |
-| 全网热搜趋势看板 | `XT --trends` |
-| 全自动趋势深度研报 | `XT --trends-digest --hours 24` |
-| 检索本地已抓推文 | `XT --list 50` |
-| 导出 Markdown 清单归档 | `XT --export 50` |
-| 按 ID 批量导出独立归档 | `XT --export-ids <ID1> <ID2>` |
-| 级联删除（库 + 磁盘，可批量） | `XT --delete <ID1> <ID2>` |
-| 验证会话连通性 | `XT --check-auth` |
+| 验证会话连通性 | `XT auth` |
+| 采集关注流（仅入库） | `XT fetch --following -n 20` |
+| 采集推荐流 (For You) | `XT fetch --recommended -n 20` |
+| 采集某博主全部推文 | `XT fetch --user karpathy --all-tweets -n 20` |
+| 采集指定 X 列表 | `XT fetch --list 2100985900734062922 -n 20` |
+| 关键词全网搜索采集 | `XT fetch --search "AI Agent" --sort top --min-likes 50 --all-tweets` |
+| 查看单篇推文（默认保存本地） | `XT view <推文ID或URL> [-o <路径>] [--videos] [--replies]` |
+| 单篇/批量静默下载归档 | `XT download <ID1> <URL2> [-o <目录>] [--videos]` |
+| 批量导出已收藏（独立/合并双模式） | `XT export --bookmarked [--mode separate\|merged] -o <目录>` |
+| 离线检索本地推文 / 已收藏精简目录 | `XT list -n 50 --bookmarked --brief --json` |
+| 收藏 / 取消收藏 | `XT bookmark <ID1> <ID2> [--remove]` |
+| 级联删除（先预览再执行） | `XT delete --older-than 30d --only-short --dry-run` |
 | 导入 X 登录态 | 桌面端「设置 → X 账号 → 从 Chrome 读取登录态」 |
 
 CLI 输出的提示里会直接打印当前可用的完整命令，复制即可执行。
@@ -201,7 +199,7 @@ pnpm lint            # 代码风格门禁
 pnpm test            # 单元 + 集成 + E2E 自动化测试
 npx tsc --noEmit     # 静态类型门禁
 pnpm build           # 生产构建门禁（vite + Electron 主进程/预加载编译）
-pnpm pack:dir && pnpm smoke  # 打包门禁：对真实 Xtract.app 产物验证 GUI/CLI 三种启动形态
+pnpm package:dir && pnpm smoke  # 打包门禁：对真实 Xtract.app 产物验证 GUI/CLI 三种启动形态
 ```
 
 全部门禁全绿方可交付。当前覆盖 **419 项自动化用例**，含 **27 个真实浏览器 Playwright E2E 流程**（启动真实 Vite + Chrome，注入契约 IPC 桥，断言真实 DOM 与状态契约）。

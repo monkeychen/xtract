@@ -190,5 +190,5 @@ src/main/
 | **T2** | `Pipeline` 导出选项透传扩展（`exportTweetsByIds` 支持 `outputDir`/未展开补齐、`exportSelectedTweets` 支持 `downloadVideos`/`fetchAuthorReplies`/`timeout`）（TDD） | AC19.1, AC20.2 | T1 | ✅ 完成（21/21 绿） |
 | **T3** | 拆分实现 8 个 CLI 命令模块与新 `cli/index.ts` 路由，瘦身 `src/main/index.ts`（TDD） | AC15.1–AC22.1 | T1, T2 | ✅ 完成（49/49 绿） |
 | **T4** | 重构 CLI E2E 测试（`tests/e2e.test.ts`）与打包 Smoke 脚本（`scripts/smoke-packaged.ts`），升级版本号至 `0.2.0` | AC15.1–AC22.2 | T3 | ✅ 完成（55/55 绿） |
-| **T5** | 同步更新用户文档（`docs/cli-reference.md`、`README.md`、`GEMINI.md`、`docs/prd/README.md`，归档旧版 `docs/prd/v0.2.0.md`）与 `.agents/skills/xtract/SKILL.md` | AC22.2 | T4 | ⏳ 待开始 |
+| **T5** | 同步更新用户文档（`docs/cli-reference.md`、`README.md`、`GEMINI.md`、`docs/prd/README.md`，归档旧版 `docs/prd/v0.2.0.md`）与 `.agents/skills/xtract/SKILL.md` | AC22.2 | T4 | ✅ 完成 |
 | **T6** | 全量运行五道交付门禁 `pnpm verify` 并在本 Spec 追加「验收记录」 | AC22.2 | T5 | ⏳ 待开始 |
