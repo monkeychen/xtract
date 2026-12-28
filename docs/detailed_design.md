@@ -442,7 +442,7 @@ X Article 专栏文章通常为数千至上万字的高价值研报，正文按 
    - `pipeline.fetchTweetAndStore` 联动受控落库，确保无用推文不写入本地 SQLite；
 3. **双模受控与缓存自愈**：
    - GUI 设置中心（`SettingsDrawer`）提供【抓取作者追评与追加回复】可视化开关；
-   - CLI 命令行提供 `--author-replies` 与 `--no-author-replies` 选项，且具备缓存自愈能力（若本地仅存单推而命令显式带 `--author-replies`，自动重新发起网络拉取补全）。
+   - CLI 命令行（`view` / `download` / `export`）提供 `--replies` 与 `--no-replies` 选项，且具备缓存自愈能力（若本地仅存单推而命令显式带 `--replies`，自动重新发起网络拉取补全）。
 
 ### 3.9 图文推文全媒体呈现与高斯模糊灯箱预览机制
 1. **解耦视频与配图过滤通道**：

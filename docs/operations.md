@@ -7,25 +7,25 @@
 
 ## 6. 定时任务自动化配置 (Cron / launchd)
 
-通过系统级定时任务，实现每日全自动抓取与早报生成。
+通过系统级定时任务，实现每日全自动增量采集推文入 SQLite 库。
 
 ### 方案 1：Linux / macOS `crontab`（最简单）
-在终端运行 `crontab -e`，添加定时规则（以每天早晨 8:30 执行为例）：
+在终端运行 `crontab -e`，添加定时规则（以每天早晨 8:30 自动采集关注流为例）：
 
 ```cron
-# 每天 8:30 自动抓取并生成早报（请将 /path/to/xtract 替换为你的项目绝对路径）
-30 8 * * * cd /path/to/xtract && pnpm dev:cli >> data/cron.log 2>&1
+# 每天 8:30 自动采集关注流最新 50 篇（请替换为你的实际路径，或直接使用已安装的 xtract 命令）
+30 8 * * * cd /path/to/xtract && pnpm dev:cli -- fetch --following -n 50 >> data/cron.log 2>&1
 ```
 
 ### 方案 2：macOS 原生 `launchd`（Mac 推荐，支持休眠唤醒补跑）
-在 `~/Library/LaunchAgents/com.xtract.digest.plist` 创建文件：
+在 `~/Library/LaunchAgents/com.xtract.fetch.plist` 创建文件：
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.xtract.digest</string>
+    <string>com.xtract.fetch</string>
     <key>WorkingDirectory</key>
     <string>/path/to/xtract</string>
     <key>ProgramArguments</key>
@@ -33,6 +33,11 @@
         <!-- 请使用 `which pnpm` 查得的绝对路径，例如 /usr/local/bin/pnpm 或 ~/.nvm/versions/node/v22.21.1/bin/pnpm -->
         <string>/usr/local/bin/pnpm</string>
         <string>dev:cli</string>
+        <string>--</string>
+        <string>fetch</string>
+        <string>--following</string>
+        <string>-n</string>
+        <string>50</string>
     </array>
     <key>StartCalendarInterval</key>
     <dict>
@@ -50,7 +55,7 @@
 ```
 加载任务：
 ```bash
-launchctl load ~/Library/LaunchAgents/com.xtract.digest.plist
+launchctl load ~/Library/LaunchAgents/com.xtract.fetch.plist
 ```
 
 ---
@@ -153,21 +158,21 @@ v0.1.0 起为双平台发布（macOS arm64 DMG + Windows x64 NSIS），由 GitHu
    - `macos-latest` 与 `windows-latest` 两个 job 各自跑：全量测试 → tsc → build → electron-builder → 打包 smoke；
    - 两平台全绿后 `release` job 自动创建 GitHub Release，挂载 `*.dmg` 与 `*.exe`；
 5. **人工验收**（CI 覆盖不到的部分）：
-   - macOS：安装 DMG → 设置页「从 Chrome 读取登录态」→「创建命令行快捷方式」→ 新终端执行 `xtract --list`；
-   - Windows：安装 Setup → 设置页「手动填入 Cookie」→「创建命令行快捷方式」→ 新开 PowerShell 执行 `xtract --list`（验证 shim 与用户 PATH 注册表生效）。
+   - macOS：安装 DMG → 设置页「从 Chrome 读取登录态」→「创建命令行快捷方式」→ 新终端执行 `xtract list`；
+   - Windows：安装 Setup → 设置页「手动填入 Cookie」→「创建命令行快捷方式」→ 新开 PowerShell 执行 `xtract list`（验证 shim 与用户 PATH 注册表生效）。
 
 ### 本地打包（不发版也可出安装包）
 
 | 命令 | 产物 |
 | :--- | :--- |
-| `pnpm pack:clean` | 清理历史打包目录 `release/` 并汇报释放体积（跨平台） |
-| `pnpm pack:mac` | 仅 macOS：`release/Xtract-<版本>-arm64.dmg` |
-| `pnpm pack:win` | 仅 Windows：`release/Xtract-Setup-<版本>.exe` |
-| `pnpm pack:all` | 双平台一次出齐（产物同上两个） |
-| `pnpm pack:dir` | macOS 目录包（免安装器，`pnpm verify` 门禁内部使用） |
+| `pnpm package:clean` | 清理历史打包目录 `release/` 并汇报释放体积（跨平台） |
+| `pnpm package:mac` | 仅 macOS：`release/Xtract-<版本>-arm64.dmg` |
+| `pnpm package:win` | 仅 Windows：`release/Xtract-Setup-<版本>.exe` |
+| `pnpm package:all` | 双平台一次出齐（产物同上两个） |
+| `pnpm package:dir` | macOS 目录包（免安装器，`pnpm verify` 门禁内部使用） |
 
-- 所有打包命令均会自动前置执行 `pnpm pack:clean`（[scripts/clean-release.ts](../scripts/clean-release.ts)）清空旧的 `release/` 产物，防止历史版本 DMG/EXE 堆积占用磁盘空间；
-- `pack:mac` / `pack:win` / `pack:all` 会自动先执行 `pnpm build`（vite 产物 + Electron 主进程/预加载编译）再调用 electron-builder；
+- 所有打包命令均会自动前置执行 `pnpm package:clean`（[scripts/clean-release.ts](../scripts/clean-release.ts)）清空旧的 `release/` 产物，防止历史版本 DMG/EXE 堆积占用磁盘空间；
+- `package:mac` / `package:win` / `package:all` 会自动先执行 `pnpm build`（vite 产物 + Electron 主进程/预加载编译）再调用 electron-builder；
 - 平台与架构以 `electron-builder.yml` 的 target 配置为准（mac=arm64 DMG、win=x64 NSIS），**组合命令不要再传 `--x64/--arm64`**——CLI 的 arch 参数与 yml 配置是「并集」而非覆盖，同传会打出多余的 x64 DMG 与无 SQLite prebuild 的 win32-arm64 目标；
 - 本地打出的 Windows exe 与 CI 产物同规格，但**无法在 macOS 上运行验证**——运行时验证以 CI 的打包 smoke 与真机人工验收为准；
 - 产物仅供自用/测试；对外分发一律走 tag 触发的 CI Release（保证与 smoke 门禁绑定）。

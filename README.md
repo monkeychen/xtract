@@ -180,7 +180,7 @@ CLI 输出的提示里会直接打印当前可用的完整命令，复制即可�
 | [docs/detailed_design.md](docs/detailed_design.md) | 详细设计：接口契约、防抖状态机、免 Token 会话捕获、模型端点字典 |
 | [docs/vibe-coding-log.md](docs/vibe-coding-log.md) | 开发演进复盘与真实踩坑记录 |
 | [docs/design-system.md](docs/design-system.md) | 暖色编辑杂志风 UI 设计系统（可移植到其他项目） |
-| [docs/prd/](docs/prd/) | 版本化产品需求：v0.1.0 已交付规格 / v0.2.0 演进路线图 |
+| [docs/prd/](docs/prd/) | 版本化产品需求与归档索引（最新 v0.2.0） |
 
 参与开发前，请先阅读 [CLAUDE.md](CLAUDE.md)（工程宪法与 AI 协同基线）。
 
@@ -202,7 +202,7 @@ pnpm build           # 生产构建门禁（vite + Electron 主进程/预加载�
 pnpm package:dir && pnpm smoke  # 打包门禁：对真实 Xtract.app 产物验证 GUI/CLI 三种启动形态
 ```
 
-全部门禁全绿方可交付。当前覆盖 **419 项自动化用例**，含 **27 个真实浏览器 Playwright E2E 流程**（启动真实 Vite + Chrome，注入契约 IPC 桥，断言真实 DOM 与状态契约）。
+全部门禁全绿方可交付。当前覆盖 **449 项自动化用例**（33 个测试文件），含 **27 个真实浏览器 Playwright E2E 流程**与 **10 条 v0.2.0 CLI E2E 流程**。
 
 ---
 
