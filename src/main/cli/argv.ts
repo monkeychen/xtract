@@ -1,4 +1,10 @@
-import { ALL_TWEET_CONTENT_TYPES, type TweetContentType } from '../types.js';
+import path from 'node:path';
+import {
+  ALL_TWEET_CONTENT_TYPES,
+  type BatchExportMode,
+  type TweetContentType,
+  type TweetSortBy,
+} from '../types.js';
 import { parseContentTypes } from '../client/parser.js';
 
 /**
@@ -123,4 +129,107 @@ export function resolveCliDownloadVideos(options: {
     return Boolean(options.downloadVideos);
   }
   return Boolean(options.configDefault);
+}
+
+/** 校验并解析正整数 CLI 参数（必须为 >= 1 的纯整数） */
+export function parsePositiveInt(
+  raw: string | undefined,
+  flagName: string,
+  fallback: number
+): number {
+  if (raw === undefined) return fallback;
+  const trimmed = String(raw).trim();
+  if (!/^\d+$/.test(trimmed)) {
+    throw new Error(`参数 ${flagName} 必须为正整数（收到: "${raw}"）。`);
+  }
+  const value = Number.parseInt(trimmed, 10);
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new Error(`参数 ${flagName} 必须为正整数（收到: "${raw}"）。`);
+  }
+  return value;
+}
+
+/** 校验并解析非负整数 CLI 参数（必须为 >= 0 的纯整数） */
+export function parseNonNegativeInt(
+  raw: string | undefined,
+  flagName: string,
+  fallback: number
+): number {
+  if (raw === undefined) return fallback;
+  const trimmed = String(raw).trim();
+  if (!/^\d+$/.test(trimmed)) {
+    throw new Error(`参数 ${flagName} 必须为非负整数（收到: "${raw}"）。`);
+  }
+  const value = Number.parseInt(trimmed, 10);
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new Error(`参数 ${flagName} 必须为非负整数（收到: "${raw}"）。`);
+  }
+  return value;
+}
+
+/** 校验导出模式枚举：separate | merged */
+export function parseExportMode(raw: string | undefined): BatchExportMode {
+  if (raw === undefined) return 'separate';
+  const normalized = String(raw).trim().toLowerCase();
+  if (normalized === 'separate' || normalized === 'merged') {
+    return normalized;
+  }
+  throw new Error(`参数 --mode 仅支持 separate 或 merged（收到: "${raw}"）。`);
+}
+
+/** 校验搜索排序枚举：live | top */
+export function parseSearchSort(raw: string | undefined): 'live' | 'top' {
+  if (raw === undefined) return 'live';
+  const normalized = String(raw).trim().toLowerCase();
+  if (normalized === 'live' || normalized === 'top') {
+    return normalized;
+  }
+  throw new Error(`参数 --sort 仅支持 live 或 top（收到: "${raw}"）。`);
+}
+
+const VALID_LIST_SORTS: readonly TweetSortBy[] = [
+  'created_at',
+  'fetched_at',
+  'likes',
+  'views',
+  'bookmarked_at',
+];
+
+/** 校验本地列表排序枚举 */
+export function parseListSort(raw: string | undefined, bookmarkedOnly: boolean): TweetSortBy {
+  if (raw === undefined) {
+    return bookmarkedOnly ? 'bookmarked_at' : 'created_at';
+  }
+  const normalized = String(raw).trim().toLowerCase() as TweetSortBy;
+  if (VALID_LIST_SORTS.includes(normalized)) {
+    return normalized;
+  }
+  throw new Error(
+    `参数 --sort 仅支持 ${VALID_LIST_SORTS.join(' | ')}（收到: "${raw}"）。`
+  );
+}
+
+/**
+ * 解析单篇推文导出的目标目录与 Markdown 文件路径：
+ * - 未传 outputPath：默认 `{baseOutputDir}/{authorUser}/{tweetId}/index.md`；
+ * - outputPath 以 `.md` 结尾（不区分大小写）：视为显式 Markdown 文件路径，媒体落在同级 `images/`、`videos/`；
+ * - 其余（无论目录当前是否已存在）：一律视为目录，自动拼接 `{outputPath}/{authorUser}/{tweetId}/index.md`。
+ */
+export function resolveSingleOutputTarget(
+  outputPath: string | undefined,
+  baseOutputDir: string,
+  authorUser: string,
+  tweetId: string
+): { bundleDir: string; mdFile: string } {
+  if (!outputPath || !outputPath.trim()) {
+    const bundleDir = path.resolve(baseOutputDir, authorUser, tweetId);
+    return { bundleDir, mdFile: path.join(bundleDir, 'index.md') };
+  }
+  const trimmed = outputPath.trim();
+  const resolved = path.resolve(trimmed);
+  if (/\.md$/i.test(trimmed)) {
+    return { bundleDir: path.dirname(resolved), mdFile: resolved };
+  }
+  const bundleDir = path.join(resolved, authorUser, tweetId);
+  return { bundleDir, mdFile: path.join(bundleDir, 'index.md') };
 }

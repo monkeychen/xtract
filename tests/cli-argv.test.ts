@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import path from 'node:path';
 import {
   resolveUserArgs,
   isCliMode,
@@ -6,6 +7,12 @@ import {
   normalizeTweetIdInputs,
   resolveCliContentTypes,
   resolveCliDownloadVideos,
+  parsePositiveInt,
+  parseNonNegativeInt,
+  parseExportMode,
+  parseSearchSort,
+  parseListSort,
+  resolveSingleOutputTarget,
 } from '../src/main/cli/argv.js';
 
 /**
@@ -161,5 +168,71 @@ describe('normalizeTweetIdInputs (URL 用户名含数字不误判)', () => {
         '18888001,https://twitter.com/user123456/status/19999002?s=20',
       ])
     ).toEqual(['2125213113838711213', '18888001', '19999002']);
+  });
+});
+
+describe('v0.2.0 CLI 强参数校验器 (argv.ts)', () => {
+  it('parsePositiveInt: 接受正整数，拒绝 0 / 负数 / 小数 / 非数字', () => {
+    expect(parsePositiveInt(undefined, '--limit', 20)).toBe(20);
+    expect(parsePositiveInt('50', '--limit', 20)).toBe(50);
+    expect(() => parsePositiveInt('0', '--limit', 20)).toThrow(/--limit.*正整数/);
+    expect(() => parsePositiveInt('-5', '--limit', 20)).toThrow(/--limit.*正整数/);
+    expect(() => parsePositiveInt('abc', '--limit', 20)).toThrow(/--limit.*正整数/);
+    expect(() => parsePositiveInt('12.5', '--limit', 20)).toThrow(/--limit.*正整数/);
+  });
+
+  it('parseNonNegativeInt: 接受 0 与正整数，拒绝负数与非数字', () => {
+    expect(parseNonNegativeInt(undefined, '--min-likes', 0)).toBe(0);
+    expect(parseNonNegativeInt('0', '--min-likes', 10)).toBe(0);
+    expect(parseNonNegativeInt('120', '--min-likes', 0)).toBe(120);
+    expect(() => parseNonNegativeInt('-1', '--min-likes', 0)).toThrow(/--min-likes.*非负整数/);
+    expect(() => parseNonNegativeInt('xyz', '--min-likes', 0)).toThrow(/--min-likes.*非负整数/);
+  });
+
+  it('parseExportMode: 严格校验 separate | merged', () => {
+    expect(parseExportMode(undefined)).toBe('separate');
+    expect(parseExportMode('separate')).toBe('separate');
+    expect(parseExportMode('merged')).toBe('merged');
+    expect(parseExportMode('MERGED')).toBe('merged');
+    expect(() => parseExportMode('zip')).toThrow(/separate.*merged/);
+  });
+
+  it('parseSearchSort: 严格校验 live | top', () => {
+    expect(parseSearchSort(undefined)).toBe('live');
+    expect(parseSearchSort('top')).toBe('top');
+    expect(parseSearchSort('live')).toBe('live');
+    expect(() => parseSearchSort('hot')).toThrow(/live.*top/);
+  });
+
+  it('parseListSort: 支持 5 种排序与 bookmarked 默认回退', () => {
+    expect(parseListSort(undefined, false)).toBe('created_at');
+    expect(parseListSort(undefined, true)).toBe('bookmarked_at');
+    expect(parseListSort('likes', false)).toBe('likes');
+    expect(parseListSort('views', true)).toBe('views');
+    expect(parseListSort('fetched_at', false)).toBe('fetched_at');
+    expect(() => parseListSort('random', false)).toThrow(/created_at/);
+  });
+
+  it('resolveSingleOutputTarget: 按 .md 后缀区分文件与目录（含尚不存在的新目录）', () => {
+    const base = '/tmp/xtract/articles';
+    // 1. 未传 outputPath -> 默认 Page Bundle
+    expect(resolveSingleOutputTarget(undefined, base, 'dotey', '12345')).toEqual({
+      bundleDir: path.resolve(base, 'dotey', '12345'),
+      mdFile: path.resolve(base, 'dotey', '12345', 'index.md'),
+    });
+    // 2. 传 .md 文件路径 -> 文件本身 + 同级目录作 bundleDir
+    expect(resolveSingleOutputTarget('/tmp/custom/article.md', base, 'dotey', '12345')).toEqual({
+      bundleDir: path.resolve('/tmp/custom'),
+      mdFile: path.resolve('/tmp/custom/article.md'),
+    });
+    expect(resolveSingleOutputTarget('/tmp/custom/ARTICLE.MD', base, 'dotey', '12345')).toEqual({
+      bundleDir: path.resolve('/tmp/custom'),
+      mdFile: path.resolve('/tmp/custom/ARTICLE.MD'),
+    });
+    // 3. 传非 .md 路径（即使尚未创建目录）-> 视为目录并自动拼接 author/tweetId/index.md
+    expect(resolveSingleOutputTarget('/tmp/brand_new_dir_not_exist', base, 'dotey', '12345')).toEqual({
+      bundleDir: path.resolve('/tmp/brand_new_dir_not_exist', 'dotey', '12345'),
+      mdFile: path.resolve('/tmp/brand_new_dir_not_exist', 'dotey', '12345', 'index.md'),
+    });
   });
 });

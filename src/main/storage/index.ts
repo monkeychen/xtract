@@ -9,6 +9,7 @@ import {
   resolveVideoDestPath,
   type VideoDownloadProgress,
 } from './video-downloader.js';
+import { resolveSingleOutputTarget } from '../cli/argv.js';
 import type {
   Tweet,
   TrendTopic,
@@ -906,19 +907,12 @@ export class Storage {
     const authorUser = primaryTweet.author_username || 'unknown';
     const primaryId = String(primaryTweet.tweet_id);
 
-    let bundleDir = path.join(this.baseOutputDir, authorUser, primaryId);
-    let mdFile = path.join(bundleDir, 'index.md');
-
-    if (options.outputPath) {
-      const p = path.resolve(options.outputPath);
-      if (fs.existsSync(p) && fs.statSync(p).isDirectory()) {
-        bundleDir = path.join(p, authorUser, primaryId);
-        mdFile = path.join(bundleDir, 'index.md');
-      } else {
-        mdFile = p;
-        bundleDir = path.dirname(mdFile);
-      }
-    }
+    const { bundleDir, mdFile } = resolveSingleOutputTarget(
+      options.outputPath,
+      this.baseOutputDir,
+      authorUser,
+      primaryId
+    );
 
     if (!fs.existsSync(bundleDir)) fs.mkdirSync(bundleDir, { recursive: true });
 

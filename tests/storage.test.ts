@@ -1215,6 +1215,53 @@ describe('Storage Module', () => {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+
+  it('v0.2.0 exportSingleTweetMarkdown: treats non-.md outputPath as directory even if not yet created, and .md file places images/videos beside it', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'xtract_out_target_'));
+    try {
+      const customStorage = new Storage(
+        path.join(tmpRoot, 'data', 'tweets.db'),
+        path.join(tmpRoot, 'articles')
+      );
+      customStorage.saveTweets([
+        {
+          tweet_id: '777888',
+          author_username: 'alice',
+          author_name: 'Alice',
+          text: '# Output Target Test\nBody content',
+          created_at: '2026-12-28T10:00:00.000Z',
+          is_article: true,
+        },
+      ]);
+
+      // 1. Non-existent directory path (no .md suffix) -> creates {newDir}/{author}/{tweet_id}/index.md
+      const brandNewDir = path.join(tmpRoot, 'brand_new_export_dir');
+      expect(fs.existsSync(brandNewDir)).toBe(false);
+      const resDir = await customStorage.exportSingleTweetMarkdown('777888', {
+        outputPath: brandNewDir,
+        downloadImages: true,
+        downloadVideos: false,
+      });
+      expect(resDir.filePath).toBe(path.join(brandNewDir, 'alice', '777888', 'index.md'));
+      expect(fs.existsSync(resDir.filePath)).toBe(true);
+      expect(fs.existsSync(path.join(brandNewDir, 'alice', '777888', 'images'))).toBe(true);
+
+      // 2. Explicit .md file path -> writes to file.md and creates sibling images/ directory
+      const customFile = path.join(tmpRoot, 'custom_folder', 'note.md');
+      const resFile = await customStorage.exportSingleTweetMarkdown('777888', {
+        outputPath: customFile,
+        downloadImages: true,
+        downloadVideos: false,
+      });
+      expect(resFile.filePath).toBe(path.resolve(customFile));
+      expect(fs.existsSync(customFile)).toBe(true);
+      expect(fs.existsSync(path.join(tmpRoot, 'custom_folder', 'images'))).toBe(true);
+
+      customStorage.close();
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
 });
 
 
