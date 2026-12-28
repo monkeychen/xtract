@@ -62,6 +62,7 @@ export interface FetchAndStoreResult {
 export interface BatchExportItem {
   tweetId: string;
   filePath: string;
+  downloadedImagesCount?: number;
   downloadedVideos?: string[];
 }
 
@@ -285,6 +286,7 @@ export class Pipeline {
   async exportTweetsByIds(
     tweetIds: string[],
     options?: {
+      outputDir?: string;
       timeout?: number;
       fetchAuthorReplies?: boolean;
       downloadVideos?: boolean;
@@ -295,10 +297,29 @@ export class Pipeline {
 
     for (const tweetId of tweetIds) {
       try {
-        if (!this.storage.getTweetById(tweetId)) {
-          await this.fetchTweetAndStore(tweetId, options);
+        const existing = this.storage.getTweetById(tweetId);
+        const isIncomplete = existing ? isTweetContentIncomplete(existing) : true;
+        const threadTweets =
+          existing && typeof this.storage.getThreadTweets === 'function'
+            ? this.storage.getThreadTweets(tweetId)
+            : [];
+        const missingReplies = Boolean(options?.fetchAuthorReplies) && threadTweets.length <= 1;
+
+        if (!existing || isIncomplete || missingReplies) {
+          const fetchTarget = existing?.author_username
+            ? `https://x.com/${existing.author_username}/status/${tweetId}`
+            : tweetId;
+          try {
+            await this.fetchTweetAndStore(fetchTarget, {
+              timeout: options?.timeout,
+              fetchAuthorReplies: options?.fetchAuthorReplies,
+            });
+          } catch (err) {
+            if (!existing) throw err;
+          }
         }
         const exportRes = await this.storage.exportSingleTweetMarkdown(tweetId, {
+          outputPath: options?.outputDir,
           downloadImages: true,
           downloadVideos: options?.downloadVideos,
           fetchAuthorReplies: options?.fetchAuthorReplies,
@@ -313,6 +334,9 @@ export class Pipeline {
             : undefined,
         });
         const item: BatchExportItem = { tweetId, filePath: exportRes.filePath };
+        if (exportRes.downloadedImagesCount > 0) {
+          item.downloadedImagesCount = exportRes.downloadedImagesCount;
+        }
         if (exportRes.downloadedVideos && exportRes.downloadedVideos.length > 0) {
           item.downloadedVideos = exportRes.downloadedVideos;
         }
@@ -347,7 +371,8 @@ export class Pipeline {
       fs.mkdirSync(targetDir, { recursive: true });
     }
 
-    const downloadVideos = Config.AUTO_DOWNLOAD_VIDEOS;
+    const downloadVideos = request.downloadVideos ?? Config.AUTO_DOWNLOAD_VIDEOS;
+    const fetchAuthorReplies = request.fetchAuthorReplies ?? Config.FETCH_AUTHOR_REPLIES;
     const failed: Array<{ tweetId: string; error: string }> = [];
     const readyIds: string[] = [];
 
@@ -371,7 +396,8 @@ export class Pipeline {
             ? `https://x.com/${tweet.author_username}/status/${tweetId}`
             : tweetId;
           await this.fetchTweetAndStore(fetchTarget, {
-            fetchAuthorReplies: Config.FETCH_AUTHOR_REPLIES,
+            fetchAuthorReplies,
+            timeout: request.timeout,
           });
           tweet = this.storage.getTweetById(tweetId);
         } catch (err: any) {
@@ -412,7 +438,7 @@ export class Pipeline {
       const res = await this.storage.exportMergedTweetsMarkdown(readyIds, targetDir, {
         downloadImages: true,
         downloadVideos,
-        fetchAuthorReplies: Config.FETCH_AUTHOR_REPLIES,
+        fetchAuthorReplies,
       });
       callbacks?.onProgress?.({
         current: readyIds.length,
@@ -449,7 +475,7 @@ export class Pipeline {
           outputPath: destMd,
           downloadImages: true,
           downloadVideos,
-          fetchAuthorReplies: Config.FETCH_AUTHOR_REPLIES,
+          fetchAuthorReplies,
         });
         exportedCount++;
         totalImages += res.downloadedImagesCount;

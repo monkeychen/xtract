@@ -1,4 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { normalizeTweetIdInputs } from '../src/main/cli/argv.js';
 import { Pipeline } from '../src/main/pipeline/index.js';
 
@@ -124,5 +127,101 @@ describe('Pipeline.exportTweetsByIds（批量导出，逐条容错）', () => {
         downloadedVideos: ['/tmp/bundle/10001/videos/v1.mp4'],
       },
     ]);
+  });
+
+  it('v0.2.0 exportTweetsByIds 透传 outputDir、自动补全未展开文章并返回 downloadedImagesCount', async () => {
+    const storage = {
+      getTweetById: vi.fn((id: string) => ({
+        tweet_id: id,
+        author_username: 'alice',
+        text: '# Incomplete Preview',
+        is_article: true,
+      })),
+      getThreadTweets: vi.fn(() => []),
+      exportSingleTweetMarkdown: vi.fn(async (id: string) => ({
+        filePath: `/custom/dir/alice/${id}/index.md`,
+        downloadedImagesCount: 3,
+        downloadedVideosCount: 0,
+        downloadedVideos: [],
+      })),
+    };
+    const pipeline = new Pipeline(storage as any, {} as any);
+    const fetchSpy = vi.spyOn(pipeline, 'fetchTweetAndStore').mockResolvedValue([]);
+
+    const res = await pipeline.exportTweetsByIds(['90001'], {
+      outputDir: '/custom/dir',
+      downloadVideos: false,
+      fetchAuthorReplies: true,
+      timeout: 45,
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'https://x.com/alice/status/90001',
+      expect.objectContaining({ fetchAuthorReplies: true, timeout: 45 })
+    );
+    expect(storage.exportSingleTweetMarkdown).toHaveBeenCalledWith(
+      '90001',
+      expect.objectContaining({
+        outputPath: '/custom/dir',
+        downloadImages: true,
+        downloadVideos: false,
+        fetchAuthorReplies: true,
+      })
+    );
+    expect(res.exported).toEqual([
+      {
+        tweetId: '90001',
+        filePath: '/custom/dir/alice/90001/index.md',
+        downloadedImagesCount: 3,
+      },
+    ]);
+  });
+
+  it('v0.2.0 exportSelectedTweets 尊重请求中显式传入的 downloadVideos / fetchAuthorReplies / timeout', async () => {
+    const storage = {
+      getTweetById: vi.fn((id: string) => ({
+        tweet_id: id,
+        author_username: 'bob',
+        text: 'Complete tweet body.',
+      })),
+      exportSingleTweetMarkdown: vi.fn(async () => ({
+        filePath: '/tmp/out/bob_50001/index.md',
+        downloadedImagesCount: 1,
+        downloadedVideosCount: 0,
+        downloadedVideos: [],
+      })),
+      exportMergedTweetsMarkdown: vi.fn(async () => ({
+        bundleDir: '/tmp/out/xtract_export_test',
+        filePath: '/tmp/out/xtract_export_test/index.md',
+        exportedCount: 1,
+        downloadedImagesCount: 1,
+        downloadedVideosCount: 0,
+        downloadedVideos: [],
+      })),
+    };
+    const pipeline = new Pipeline(storage as any, {} as any);
+    const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'xtract_t2_exp_'));
+    try {
+      await pipeline.exportSelectedTweets({
+        tweetIds: ['50001'],
+        targetDir: tmpOut,
+        mode: 'merged',
+        downloadVideos: true,
+        fetchAuthorReplies: true,
+        timeout: 30,
+      });
+    } finally {
+      fs.rmSync(tmpOut, { recursive: true, force: true });
+    }
+
+    expect(storage.exportMergedTweetsMarkdown).toHaveBeenCalledWith(
+      ['50001'],
+      expect.any(String),
+      expect.objectContaining({
+        downloadImages: true,
+        downloadVideos: true,
+        fetchAuthorReplies: true,
+      })
+    );
   });
 });

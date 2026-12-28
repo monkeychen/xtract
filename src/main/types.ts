@@ -111,6 +111,9 @@ export interface BatchExportRequest {
   tweetIds: string[];
   targetDir: string;
   mode: BatchExportMode;
+  downloadVideos?: boolean;
+  fetchAuthorReplies?: boolean;
+  timeout?: number;
 }
 
 export interface BatchExportSummary {
