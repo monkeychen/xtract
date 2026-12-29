@@ -706,7 +706,42 @@ export function mergeRawTweetPayload(existing: any, incoming: any, fallbackRestI
  */
 export function extractSsrPayloadsFromHtml(html: string): any[] {
   const payloads: any[] = [];
-  if (!html || !html.includes('value:')) return payloads;
+  if (!html) return payloads;
+
+  // 新版主通道（2026-12-29）：x-web 将 SSR GraphQL 结果迁移至纯 JSON <script data-graphql-request-stream> 标签
+  if (html.includes('data-graphql-request-stream')) {
+    const streamRegex = /<script[^>]*\bdata-graphql-request-stream\b[^>]*>([\s\S]*?)<\/script>/gi;
+    let streamMatch: RegExpExecArray | null;
+    while ((streamMatch = streamRegex.exec(html)) !== null) {
+      const rawJson = streamMatch[1].trim();
+      if (!rawJson) continue;
+      let items: unknown;
+      try {
+        items = JSON.parse(rawJson);
+      } catch {
+        continue;
+      }
+      if (!Array.isArray(items)) continue;
+      for (const item of items) {
+        const res = (item as any)?.result;
+        if (!res || (res.kind !== 0 && res.kind !== 'Result.Ok')) continue;
+        let payload: any = res.value;
+        if (typeof payload === 'string') {
+          try {
+            payload = JSON.parse(payload);
+          } catch {
+            continue;
+          }
+        }
+        if (payload && typeof payload === 'object' && payload.data && typeof payload.data === 'object') {
+          payloads.push(payload);
+        }
+      }
+    }
+    if (payloads.length > 0) return payloads;
+  }
+
+  if (!html.includes('value:')) return payloads;
 
   const parseLiteral = (rawLiteral: string): any | null => {
     try {

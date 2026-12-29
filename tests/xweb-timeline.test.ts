@@ -599,4 +599,171 @@ describe('x-web SSR & Timeline Schema Compatibility (v0.1.4)', () => {
       expect(saveUserListsSpy).toHaveBeenCalledWith(lists);
     });
   });
+
+  it('12. extractSsrPayloadsFromHtml & extractSsrTweetPayloadsFromHtml support x-web data-graphql-request-stream JSON scripts (2026-12-29)', () => {
+    const stream1 = JSON.stringify([
+      { kind: 0, requestId: 2, key: 'meta', name: 'TweetResultByRestId' },
+      {
+        kind: 1,
+        requestId: 2,
+        result: {
+          kind: 0,
+          value: {
+            data: {
+              tweet_result_by_rest_id: {
+                rest_id: '2137751711074943433',
+                result: {
+                  __typename: 'Tweet',
+                  rest_id: '2137751711074943433',
+                  core: {
+                    user_results: {
+                      result: {
+                        rest_id: '1356090858454413314',
+                        core: { name: '蛋黄堡', screen_name: 'Hamburgerai' },
+                      },
+                    },
+                  },
+                  counts: { favorite_count: 82, retweet_count: 6, reply_count: 12 },
+                  details: { created_at_ms: 1798514700000, full_text: 'https://t.co/demo' },
+                  article: {
+                    article_results: {
+                      result: {
+                        title: '[译] 劫持注意力的爆款钩子大师课',
+                        cover_media_results: {
+                          result: {
+                            media_info: {
+                              original_img_url: 'https://pbs.twimg.com/media/HarPlznaMAEVHWJ.jpg',
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      {
+        kind: 1,
+        requestId: 9,
+        result: {
+          kind: 'Result.Err',
+          value: { error: 'should be skipped' },
+        },
+      },
+      {
+        kind: 1,
+        requestId: 4,
+        result: {
+          kind: 0,
+          value: {
+            data: {
+              tweet_result_by_rest_id: {
+                rest_id: '2137751711074943433',
+                result: {
+                  __typename: 'Tweet',
+                  article: {
+                    article_results: {
+                      result: {
+                        title: '[译] 劫持注意力的爆款钩子大师课',
+                        content_state: {
+                          blocks: [
+                            { key: 'b1', type: 'header-two', text: '一、底层心理学' },
+                            { key: 'b2', type: 'unstyled', text: '这是完整正文内容。' },
+                          ],
+                          entity_map: [],
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    ]);
+
+    const html = `<!DOCTYPE html><html><body>
+      <script type="application/json" data-graphql-request-stream="">${stream1}</script>
+      <script type="application/json" data-graphql-request-stream>{invalid json</script>
+    </body></html>`;
+
+    const payloads = extractSsrPayloadsFromHtml(html);
+    expect(payloads).toHaveLength(2);
+
+    const tweetMap = extractSsrTweetPayloadsFromHtml(html);
+    expect(tweetMap.has('2137751711074943433')).toBe(true);
+    const parsed = parseTweetResult(tweetMap.get('2137751711074943433'));
+    expect(parsed?.author_username).toBe('Hamburgerai');
+    expect(parsed?.is_article).toBe(true);
+    expect(parsed?.like_count).toBe(82);
+    expect(parsed?.text).toContain('一、底层心理学');
+    expect(parsed?.text).toContain('这是完整正文内容。');
+    expect(parsed?.media_urls).toContain('https://pbs.twimg.com/media/HarPlznaMAEVHWJ.jpg');
+  });
+
+  it('13. extractSsrTimelineTweetsFromHtml supports x-web data-graphql-request-stream timeline payloads', () => {
+    const stream = JSON.stringify([
+      {
+        kind: 1,
+        requestId: 1,
+        result: {
+          kind: 0,
+          value: {
+            data: {
+              user_result_by_screen_name: {
+                result: {
+                  profile_user_originals_timeline: {
+                    timeline: {
+                      instructions: [
+                        {
+                          __typename: 'TimelineAddEntries',
+                          entries: [
+                            {
+                              entry_id: 'tweet-2137751711074943433',
+                              content: {
+                                content: {
+                                  tweet_results: {
+                                    result: {
+                                      __typename: 'Tweet',
+                                      rest_id: '2137751711074943433',
+                                      core: {
+                                        user_results: {
+                                          result: {
+                                            core: { name: '蛋黄堡', screen_name: 'Hamburgerai' },
+                                          },
+                                        },
+                                      },
+                                      details: {
+                                        created_at_ms: 1798514700000,
+                                        full_text: 'SSR stream timeline tweet',
+                                      },
+                                      counts: { favorite_count: 10 },
+                                    },
+                                  },
+                                },
+                              },
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    ]);
+
+    const html = `<script type="application/json" data-graphql-request-stream>${stream}</script>`;
+    const tweets = extractSsrTimelineTweetsFromHtml(html);
+    expect(tweets).toHaveLength(1);
+    expect(tweets[0].tweet_id).toBe('2137751711074943433');
+    expect(tweets[0].text).toContain('SSR stream timeline tweet');
+  });
 });

@@ -1,8 +1,8 @@
 # Xtract 产品需求与版本索引 (Product Hub)
 
 > **文档性质**：Xtract 版本化产品需求索引与进度大盘
-> **更新时间**：2026-12-28
-> **当前版本**：v0.2.0（已交付）
+> **更新时间**：2026-12-29
+> **当前版本**：v0.2.1（已交付）
 
 ---
 
@@ -30,7 +30,8 @@
 | **v0.1.5** | 批量导出至指定目录（合并/独立双模式）与自动清理打包 | ✅ 已交付（已发布 tag） | 批量导出 Markdown 弹窗支持自选目标目录、可选「合并为单一目录（1 份 index.md + 统一素材目录）」或「按篇独立目录」；缺全文自动静默补齐、优先复用本地媒体缓存、视频下载遵循设置开关并实时展示导出进度；本地打包前置自动清理历史 `release/` 产物 | [`v0.1.5.md`](v0.1.5.md) |
 | **v0.1.6** | 精选文章收藏与右上角全局「★ 收藏」视图 | ✅ 已交付（已发布 tag） | SQLite 推文收藏属性与防批量误删保护；右上角「⚙️ 设置」右侧新增全局「★ 收藏」入口（含计数）与专属本地检索视图；详情栏/列表星标/浮动条批量收藏；详情页类型标签纯中文防折行；CLI `--list --bookmarked` | [`release-v0.1.6.md`](../archive/v0.1.6/release-v0.1.6.md) |
 | **v0.1.7** | 全入口输入守卫、博主专栏快车道与 x-web 兼容加固 | ✅ 已交付（本地 tag 就绪） | 博主追踪/X 列表单推 URL 0 秒拦截与引导、全网搜索单推按钮自适应、顶部 Masthead 居中防遮挡 Toast；博主追踪直连 `/articles` + 纯 HTTP SSR 1 秒快车道；全网搜索空结果早停；Electron CLI 多窗口防退出与 WebRTC STUN 消音；适配 X `x-web` `kind:0` SSR 改版与列表 `members_context` 人数/真实账号同步 | [`release-v0.1.7.md`](../archive/v0.1.7/release-v0.1.7.md) |
-| **v0.2.0** | CLI 单层动词架构重构与统一 JSON 契约 | ✅ 已交付（本地 tag 就绪） | 废弃旧版 41 个扁平 flag 与趋势/早报 CLI 入口；重构为 8 个单层动词（`auth`/`fetch`/`view`/`download`/`export`/`list`/`bookmark`/`delete`）；统一 `{ ok, data }`/`{ ok, error }` JSON 信封；修正 `-o` 路径判定；打通 `download` 与双模式 `export` | [`release-v0.2.0.md`](../archive/v0.2.0/release-v0.2.0.md) |
+| **v0.2.0** | CLI 单层动词架构重构与统一 JSON 契约 | ✅ 已交付（已发布 tag） | 废弃旧版 41 个扁平 flag 与趋势/早报 CLI 入口；重构为 8 个单层动词（`auth`/`fetch`/`view`/`download`/`export`/`list`/`bookmark`/`delete`）；统一 `{ ok, data }`/`{ ok, error }` JSON 信封；修正 `-o` 路径判定；打通 `download` 与双模式 `export` | [`release-v0.2.0.md`](../archive/v0.2.0/release-v0.2.0.md) |
+| **v0.2.1** | 紧急适配 X `x-web` `data-graphql-request-stream` SSR 改版 | ✅ 已交付（本地 tag 就绪） | `extractSsrPayloadsFromHtml` 新增纯 JSON `<script data-graphql-request-stream>` 解析通道（保留旧版 `$_TSR` 兜底），恢复单推、X Article 全文与博主/列表首屏 SSR 抓取 | — |
 
 ---
 
@@ -46,11 +47,11 @@
 
 ---
 
-## 4. 当前质量基线（v0.2.0）
+## 4. 当前质量基线（v0.2.1）
 
 | 指标 | 数值 |
 | :--- | :--- |
-| 自动化测试 | 449 项单元 / 集成 / E2E（33 个测试文件），0 Failed |
+| 自动化测试 | 451 项单元 / 集成 / E2E（33 个测试文件），0 Failed |
 | 端到端流程 | 27 条 Playwright GUI 流程 + 10 条 v0.2.0 CLI E2E 流程 |
 | 静态类型 | 0 Error |
 | 代码规范 | ESLint 0 Error |
