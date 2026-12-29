@@ -2,12 +2,11 @@ import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { isTweetWithinHours, Pipeline, Summarizer } from '../src/main/pipeline/index.js';
+import { isTweetWithinHours, Pipeline } from '../src/main/pipeline/index.js';
 import { Storage } from '../src/main/storage/index.js';
-import type { BaseLLMProvider } from '../src/main/llm/index.js';
 import type { Tweet } from '../src/main/types.js';
 
-describe('Pipeline and Summarizer Modules', () => {
+describe('Pipeline Module', () => {
   it('correctly validates tweet timestamp freshness with isTweetWithinHours', () => {
     const recentDate = new Date(Date.now() - 2 * 60 * 60 * 1000).toUTCString(); // 2 hours ago
     const oldDate = new Date(Date.now() - 72 * 60 * 60 * 1000).toUTCString(); // 72 hours ago
@@ -35,63 +34,6 @@ describe('Pipeline and Summarizer Modules', () => {
     expect(isTweetWithinHours(recentTweet, 24)).toBe(true);
     expect(isTweetWithinHours(oldTweet, 24)).toBe(false);
     expect(isTweetWithinHours(oldTweet, 96)).toBe(true);
-  });
-
-  it('Summarizer refines search queries using mocked LLM response', async () => {
-    const mockLLM: BaseLLMProvider = {
-      providerName: 'MockLLM',
-      modelName: 'mock-model',
-      defaultModel: 'mock-model',
-      generate: vi.fn().mockResolvedValue(`\`\`\`json
-{
-  "Anthropic Claude 3.7 Sonnet Released": "Claude 3.7 Sonnet",
-  "NVIDIA Q4 Earnings Beat Expectations": "NVIDIA Q4 earnings"
-}
-\`\`\``),
-    };
-
-    const summarizer = new Summarizer({ llmInstance: mockLLM });
-    const refined = await summarizer.refineSearchQueries([
-      'Anthropic Claude 3.7 Sonnet Released',
-      'NVIDIA Q4 Earnings Beat Expectations',
-      'Unchanged Topic',
-    ]);
-
-    expect(refined['Anthropic Claude 3.7 Sonnet Released']).toBe('Claude 3.7 Sonnet');
-    expect(refined['NVIDIA Q4 Earnings Beat Expectations']).toBe('NVIDIA Q4 earnings');
-    expect(refined['Unchanged Topic']).toBe('Unchanged Topic');
-  });
-
-  it('Summarizer formats tweets and triggers report generation', async () => {
-    let capturedPrompt = '';
-    const mockLLM: BaseLLMProvider = {
-      providerName: 'MockLLM',
-      modelName: 'mock-model',
-      defaultModel: 'mock-model',
-      generate: vi.fn().mockImplementation(async (prompt, options) => {
-        capturedPrompt = `${options?.systemPrompt}\n\n${prompt}`;
-        return '# Mock Daily Report';
-      }),
-    };
-
-    const summarizer = new Summarizer({ llmInstance: mockLLM });
-    const tweets: Tweet[] = [
-      {
-        tweet_id: '1001',
-        author_name: 'Sam',
-        author_username: 'sama',
-        text: 'New breakthrough announced today.',
-        created_at: '2026-03-27T08:00:00Z',
-        like_count: 5000,
-        retweet_count: 800,
-      },
-    ];
-
-    const report = await summarizer.summarize(tweets, '2026-03-27');
-    expect(report).toBe('# Mock Daily Report');
-    expect(capturedPrompt).toContain('Sam (@sama)');
-    expect(capturedPrompt).toContain('❤️ 5000');
-    expect(capturedPrompt).toContain('New breakthrough announced today.');
   });
 
   it('Pipeline filters tweets by engagement threshold in fetchSearchAndStore', async () => {
@@ -272,7 +214,7 @@ describe('Pipeline and Summarizer Modules', () => {
     }
   });
 
-  it('UT-6: Exemptions - single tweet sync and trends digest ignore default article-only filter', async () => {
+  it('UT-6: Exemptions - single tweet sync ignores default article-only filter', async () => {
     const orig = process.env.FETCH_CONTENT_TYPES;
     const origRoot = process.env.XTRACT_STORAGE_ROOT;
     delete process.env.FETCH_CONTENT_TYPES; // default: ['article']
@@ -294,42 +236,14 @@ describe('Pipeline and Summarizer Modules', () => {
 
     const mockClient: any = {
       fetchTweetThread: vi.fn().mockResolvedValue([shortTweet]),
-      fetchExploreTrends: vi.fn().mockResolvedValue([{ rank: 1, name: 'AI News', query: 'AI News' }]),
-      fetchSearchTimeline: vi.fn().mockResolvedValue([shortTweet]),
-    };
-
-    const mockLLM: BaseLLMProvider = {
-      providerName: 'MockLLM',
-      modelName: 'mock-model',
-      defaultModel: 'mock-model',
-      generate: vi
-        .fn()
-        .mockResolvedValueOnce('{"AI News": "AI News"}')
-        .mockResolvedValueOnce('# Trends Digest Report'),
     };
 
     try {
       const pipeline = new Pipeline(storage, mockClient);
 
-      // 1. Single tweet sync must store short tweet despite default article-only config
+      // Single tweet sync must store short tweet despite default article-only config
       await pipeline.fetchTweetAndStore('999999001');
       expect(storage.getTweetById('999999001')).not.toBeNull();
-
-      // 2. Trends digest internal search must explicitly allow all content types
-      const summarizer = new Summarizer({ llmInstance: mockLLM });
-      await pipeline.runTrendsDigest({
-        category: 'tech',
-        top: 1,
-        hours: 24,
-        summarizerInstance: summarizer,
-      });
-
-      expect(mockClient.fetchSearchTimeline).toHaveBeenCalledWith(
-        expect.stringContaining('AI News'),
-        expect.objectContaining({
-          contentTypes: ['article', 'note', 'short'],
-        })
-      );
     } finally {
       if (orig === undefined) delete process.env.FETCH_CONTENT_TYPES;
       else process.env.FETCH_CONTENT_TYPES = orig;

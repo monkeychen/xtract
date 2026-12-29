@@ -1,8 +1,8 @@
 # Xtract 系统详细设计与核心机制文档 (Detailed Design Document)
 
-> **文档修订**：r3（本文档自身修订号，与产品版本相互独立）  
-> **对齐产品版本**：v0.1.4  
-> **更新时间**：2026-11-25  
+> **文档修订**：r4（本文档自身修订号，与产品版本相互独立）  
+> **对齐产品版本**：v0.2.2  
+> **更新时间**：2026-12-29  
 > **面向对象**：核心开发人员、系统维护者与扩展接入者。
 
 ---
@@ -18,7 +18,6 @@ classDiagram
         +fetchFollowingTimeline(options) Promise~Tweet[]~
         +fetchRecommendedTimeline(options) Promise~Tweet[]~
         +fetchSearchTimeline(query, options) Promise~Tweet[]~
-        +fetchExploreTrends(options) Promise~TrendTopic[]~
         +fetchTweetThread(tweetIdOrUrl, options) Promise~Tweet[]~
         +fetchUserTimeline(username, options) Promise~Tweet[]~
         +fetchListTimeline(listIdOrUrl, options) Promise~Tweet[]~
@@ -74,21 +73,13 @@ classDiagram
 
     class LLMFactory {
         <<static>>
-        +createProvider(providerType: string, authMode: string, model: string) BaseLLMProvider
-    }
-
-    class Summarizer {
-        -BaseLLMProvider llm
-        +generateDailyDigest(tweets: Tweet[]) Promise~string~
-        +generateTrendsDigest(trends: TrendTopic[], tweetsMap: Map) Promise~string~
-        +refineSearchQueries(rawTitles: string[]) Promise~string[]~
+        +getLLMProvider(providerType: string, authMode: string, model: string) BaseLLMProvider
     }
 
     BaseLLMProvider <|-- OpenAICompatProvider
     BaseLLMProvider <|-- GeminiAccountProvider
     BaseLLMProvider <|-- ChatGPTAccountProvider
     LLMFactory ..> BaseLLMProvider : Instantiates
-    Summarizer --> BaseLLMProvider : Uses
     XClient --> AuthManager : Validates session
 ```
 
@@ -101,7 +92,7 @@ classDiagram
 #### 2.1.1 拦截原理与协议级路由隔离
 X 新版前端 `x-web` 采用 TanStack Router (`$_TSR`) 流式 SSR + GraphQL 混合架构。系统采用双轨零弹窗策略：
 - **单推 / X Article 快车道（`fetchTweetThreadViaHttpSsr`）**：优先用纯 Node.js `undici.fetch` 携带 Cookie 与代理直取 HTML，通过 `extractSsrTweetPayloadsFromHtml` + `mergeRawTweetPayload` 合并多段 `Result.Ok` 分片，1 秒内同步全文与内嵌推文卡片（零浏览器、零弹窗）。
-- **时间线与热搜通道（`hidden-browser.ts`）**：在 Electron 运行时直接创建隐藏窗口 `BrowserWindow({ show: false })` 并挂载 CDP `webContents.debugger` 监听 `Network.responseReceived` / `Network.loadingFinished`（零外部 Chrome 进程、零弹窗）；纯 Node 开发态回退 Playwright。
+- **时间线通道（`hidden-browser.ts`）**：在 Electron 运行时直接创建隐藏窗口 `BrowserWindow({ show: false })` 并挂载 CDP `webContents.debugger` 监听 `Network.responseReceived` / `Network.loadingFinished`（零外部 Chrome 进程、零弹窗）；纯 Node 开发态回退 Playwright。
 - **关注流 vs 推荐流协议级隔离**：`isFollowingTimelineUrl` 严格只放行 `HomeLatestTimeline*`，`isRecommendedTimelineUrl` 严格只放行 `HomeTimeline*` 且排除 `HomeLatestTimeline*`；标签页切换二次校验 `aria-selected="true"`。
 - **推文 ID 安全提取与纯转发壳隔离**：统一由 `extractTweetId` 优先匹配 `/status(?:es)?\/(\d{5,})/i`（避免 `@bobolv235824` 类含数字用户名误判）；纯转发壳 `RT @handle: ...` 统一排除出 X Article 分类。
 
@@ -114,7 +105,6 @@ flowchart TD
     RouteType -- "HomeLatestTimeline*" --> ParseFollowing["解析关注流推文列表"]
     RouteType -- "HomeTimeline* (排除 Latest)" --> ParseRec["解析推荐流 (For You) 列表"]
     RouteType -- "SearchTimeline" --> ParseSearch["解析搜索结果推文列表"]
-    RouteType -- "ExplorePage" --> ParseTrends["解析全网趋势模块"]
     RouteType -- "TweetDetail / TweetResultsByRestIds" --> ParseDetail["解析主推文、追评及专栏内嵌推文"]
     
     ParseSSR --> DePromote["广告剥离过滤器 (entry_id != promoted-*)"]
@@ -205,24 +195,8 @@ export function isTweetWithinHours(createdAtStr: string, hours: number = 48): bo
 
 ---
 
-### 2.4 机制 4：AI 搜索词智能提炼与安全串行节流
-
-#### 2.4.1 AI 提炼算法
-针对趋势榜单的新闻长标题，直接搜索命中率为 0。系统在下钻前构建专属 Prompt 调用 LLM：
-- **输入**：`["DeepSeek Bets Big on Huawei Chips to Train Massive AI Models", "World of Warcraft Classic Fresh 2026 Announced"]`
-- **系统约束**：
-  > 提取 2~4 个推特用户最常用的核心实体短语/英文原词，禁止使用句式、连词与长定语。
-- **输出**：`["DeepSeek Huawei chips", "WoW Classic Fresh"]`
-
-#### 2.4.2 安全串行步长与防风控
-```mermaid
-flowchart LR
-    Topic1["话题 1 搜索"] --> Delay1["强制睡眠 2.0s\n(拟人节流)"]
-    Delay1 --> Topic2["话题 2 搜索"]
-    Topic2 --> Delay2["强制睡眠 2.0s\n(拟人节流)"]
-    Delay2 --> Topic3["话题 3 搜索"]
-```
-- **核心防线**：坚决摒弃 `Promise.all` 等无节制并发请求。X 风控系统会将同一 Cookie 在 1 秒内的并发 GraphQL 请求标记为自动化脚本并触发 Cloudflare 阻断或封号。单线程串行加 2 秒停顿将风控概率降至零。
+### 2.4 机制 4：安全串行节流防风控
+- **核心防线**：坚决摒弃 `Promise.all` 等无节制并发请求。X 风控系统会将同一 Cookie 在短时间内的并发 GraphQL 请求标记为自动化脚本并触发 Cloudflare 阻断或封号。系统在批量在线补齐与翻页滚动中保持严格单线程串行与拟人停顿。
 
 ---
 
@@ -366,12 +340,12 @@ CREATE INDEX IF NOT EXISTS idx_tweets_list_id ON tweets(list_id);
 - **字段动态补齐**：系统启动初始化 `Storage.initDb()` 时，通过 `PRAGMA table_info` 探测已有库结构，自动增量执行 `ALTER TABLE tweets ADD COLUMN video_url TEXT` 等语句；
 - **存量推文视频信息自愈**：自动扫描 `video_url IS NULL` 但 `media_urls` 包含视频链接的历史存量记录，提取最高码率 MP4 与封面图并事务回填，确保新老推文均可享受原生免落盘在线播放。
 
-### 3.2 离线媒体与报告目录规约
-- `data/auth_state.json`：仅存储 X 凭证状态（严格 Git 忽略）。
-- `data/raw/raw_YYYYMMDD_HHMM.json`：保存近 30 天调试捕获的原始网络快照。
-- `output/reports/YYYY-MM-DD.md`：每日关注流智能早报。
-- `output/reports/trends_YYYY-MM-DD.md`：全网趋势深度研报。
-- `output/{author}/{tweet_id}/index.md`：自包含单篇推文/长文 Page Bundle，专属配图保存在 `images/`。
+### 3.2 离线媒体与归档目录规约
+- `~/Documents/Xtract/config.env`：持久化应用配置（模型 Key、代理、内容类型等）。
+- `~/Documents/Xtract/data/tweets.db`：SQLite 主数据库。
+- `~/Documents/Xtract/data/auth_state.json`：仅存储 X 凭证状态（严格 Git 忽略）。
+- `~/Documents/Xtract/data/raw/raw_YYYYMMDD_HHMM.json`：保存调试捕获的原始网络快照。
+- `~/Documents/Xtract/articles/{author}/{tweet_id}/index.md`：自包含单篇推文/长文 Page Bundle，专属配图与按需下载视频保存在同级 `images/` 与 `videos/`。
 
 ### 3.3 数据清理与级联删除机制 (Cascade Purge Guarantee)
 为防止本地推文库无序膨胀并保证数据库与文件系统强一致，系统提供统一的级联删除核心能力：

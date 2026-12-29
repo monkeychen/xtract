@@ -4,7 +4,6 @@ import {
   GeminiAccountProvider,
   getLLMProvider,
 } from '../src/main/llm/index.js';
-import { Summarizer } from '../src/main/pipeline/summarizer.js';
 
 describe('LLM Module', () => {
   beforeEach(() => {
@@ -133,35 +132,6 @@ describe('LLM Module', () => {
 
     await openai.generate('Low prompt', { reasoningEnabled: true, reasoningEffort: 'low' });
     expect(capturedBody.reasoning_effort).toBe('low');
-  });
-
-  it('test_refine_search_queries (1:1 mirror)', async () => {
-    const mockLLM = {
-      providerName: 'MockLLM',
-      modelName: 'mock-model',
-      defaultModel: 'mock-model',
-      generate: vi.fn().mockResolvedValue(
-        JSON.stringify({
-          'DeepSeek Bets Big on Huawei Chips to Train Massive AI Models': 'DeepSeek Huawei chips',
-          'World of Warcraft Forever Beta Draws Players and Design Debates': 'WoW Classic beta',
-        })
-      ),
-    };
-    const summarizer = new Summarizer({ llmInstance: mockLLM });
-
-    const topics = [
-      'DeepSeek Bets Big on Huawei Chips to Train Massive AI Models',
-      'World of Warcraft Forever Beta Draws Players and Design Debates',
-      '#IDontWantToOverreactBUT',
-    ];
-    const res = await summarizer.refineSearchQueries(topics);
-    expect(res['DeepSeek Bets Big on Huawei Chips to Train Massive AI Models']).toBe(
-      'DeepSeek Huawei chips'
-    );
-    expect(res['World of Warcraft Forever Beta Draws Players and Design Debates']).toBe(
-      'WoW Classic beta'
-    );
-    expect(res['#IDontWantToOverreactBUT']).toBe('#IDontWantToOverreactBUT');
   });
 
   it('test_gemini_account_generate and error fallback', async () => {

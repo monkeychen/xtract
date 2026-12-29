@@ -85,8 +85,8 @@ xtract/
 │   │   ├── auth/           # Chrome Cookie 解密与登录态导入
 │   │   ├── client/         # 纯 HTTP SSR + Electron 隐藏窗口网络流嗅探与解析
 │   │   ├── storage/        # better-sqlite3 存储、视频流式下载与 Page Bundle 导出
-│   │   ├── llm/            # 7 大主流大模型统一驱动与 SSE 流式长推理
-│   │   └── pipeline/       # 全生命周期流水线 (Following/Recommended/Trends/Search/Digest)
+│   │   ├── llm/            # 7 大主流大模型统一驱动与 SSE 流式长推理底座
+│   │   └── pipeline/       # 全生命周期流水线 (Following/Recommended/User/List/Search/Export)
 │   ├── preload/            # 安全隔离桥梁 (ContextBridge)
 │   │   └── index.ts        # 强类型 IPC 通信接口
 │   └── renderer/           # GUI 渲染进程前端 (React 19 SPA)
@@ -98,12 +98,11 @@ xtract/
     │   ├── tweets.db       # SQLite 数据库
     │   ├── auth_state.json # X 登录持久化凭据
     │   └── raw/            # 原始抓取快照备份
-    ├── articles/           # 自包含单篇推文包 (Page Bundle)
-    │   └── {author}/{tweet_id}/
-    │       ├── index.md    # 推文全文 Markdown 文档（相对引用 images/ 与 videos/）
-    │       ├── images/     # 本地配图
-    │       └── videos/     # 按需下载的本地 MP4 视频
-    └── reports/            # 导出的 Markdown 研报（YYYY-MM-DD.md / trends_YYYY-MM-DD.md）
+    └── articles/           # 自包含单篇推文包 (Page Bundle)
+        └── {author}/{tweet_id}/
+            ├── index.md    # 推文全文 Markdown 文档（相对引用 images/ 与 videos/）
+            ├── images/     # 本地配图
+            └── videos/     # 按需下载的本地 MP4 视频
 ```
 
 ### SQLite 数据表结构 (`tweets`)

@@ -7,13 +7,13 @@
 [![Electron](https://img.shields.io/badge/Electron-42-47848F.svg)](https://www.electronjs.org/)
 [![Vitest](https://img.shields.io/badge/Tested%20with-Vitest-yellow.svg)](https://vitest.dev/)
 
-> **基于纯 HTTP SSR 秒级直取 + Electron 内置隐藏窗口无损网络流拦截 + SQLite 本地增量去重 + 全网实时热搜雷达 + 国内外多大模型统一调度（双轨认证：API-Key / 账号订阅免 Key）的个人情报与深度研报系统。**
+> **基于纯 HTTP SSR 秒级直取 + Electron 内置隐藏窗口无损网络流拦截 + SQLite 本地增量去重 + 沉浸式长文/离线视频工作台 + 预置 7 大模型统一驱动底座的个人 X 情报雷达与离线归档系统。**
 
 ---
 
 ## 这是什么
 
-传统的 Twitter 爬虫依赖逆向库（`twikit` 之类），而 X 官方每次重构前端打包命名就会让它们暴毙。Xtract 反过来做：**单推 / X Article 直接通过纯 HTTP SSR 秒级直取（零弹窗、零浏览器），时间线与热搜则通过 Electron 内置隐藏窗口在协议层监听 X 官方前端的 SSR 与 GraphQL 响应**。只要你能用浏览器刷推，抓取就一定能用。
+传统的 Twitter 爬虫依赖逆向库（`twikit` 之类），而 X 官方每次重构前端打包命名就会让它们暴毙。Xtract 反过来做：**单推 / X Article 直接通过纯 HTTP SSR 秒级直取（零弹窗、零浏览器），时间线则通过 Electron 内置隐藏窗口在协议层监听 X 官方前端的 SSR 与 GraphQL 响应**。只要你能用浏览器刷推，抓取就一定能用。
 
 同一套代码提供两种运行形态：
 
@@ -29,9 +29,9 @@
 | **零弹窗抗脆弱抓取** | 单推纯 HTTP SSR ~1s 同步；时间线复用 Electron 内置隐藏窗口（零外部弹窗），全面兼容 X `x-web` 新版载荷 |
 | **五维情报源** | 关注流 / 推荐流 (For You) / 博主追踪 / X 列表 / 全网搜索，协议级与存储级严格隔离互不串台 |
 | **高信噪比筛选与排序** | 点赞门槛 + 拉取内容类型多选（默认仅抓 X Article）+ 侧栏单行类型筛选（专栏/长推/短推）与四维排序（发布/抓取/点赞/浏览） |
-| **抓取与总结解耦** | 推文先落库去重，LLM 按需处理；改 Prompt 重出早报是本地秒级操作，不重爬、不烧 Token |
+| **采集与资产解耦** | 推文先落 SQLite 主键去重，再按需离线归档、导出至 Obsidian/NotebookLM 或供下游 Agent 消费 |
 | **自包含归档与本地视频** | 导出为 `articles/{作者}/{推文ID}/index.md` + `images/` + `videos/`，支持按需流式下载 MP4 与 `xtract-media://` 离线秒播 |
-| **7 大模型统一调度** | Gemini / OpenAI / DeepSeek / 千问 / 智谱 / MiniMax / Kimi，支持 API-Key 与账号订阅免 Key 双轨认证 |
+| **预置 7 大模型底座** | 内置 Gemini / OpenAI / DeepSeek / 千问 / 智谱 / MiniMax / Kimi 统一驱动与设置页配置（双轨认证：API-Key / 账号订阅免 Key），为后续 AI 能力提供统一基建 |
 
 ---
 
@@ -162,7 +162,6 @@ CLI 输出的提示里会直接打印当前可用的完整命令，复制即可�
 │   └── raw/             # 原始 GraphQL 快照备份，便于事后回溯
 ├── articles/
 │   └── {作者}/{推文ID}/ # 自包含 Page Bundle：index.md + images/ + videos/
-└── reports/             # AI 早报与趋势研报（YYYY-MM-DD.md / trends_YYYY-MM-DD.md）
 ```
 
 目录规范、表结构与级联删除语义见 [docs/operations.md](docs/operations.md)。

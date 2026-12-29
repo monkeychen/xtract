@@ -1,7 +1,7 @@
 # Xtract 工程宪法与 AI 协同基线 (Project Constitution)
 
 ## 1. 项目定位与终极目标
-Xtract 是一款面向专业技术人员与创作者的高信噪比 X (Twitter) 实时情报雷达与 AI 结构化研报系统。
+Xtract 是一款面向专业技术人员与创作者的高信噪比 X (Twitter) 实时情报雷达与本地离线归档系统（内置 7 大模型通用驱动与设置中心配置底座）。
 项目采用 **纯 Node.js / Electron（TypeScript）工业级单运行时架构**，实现 **GUI 桌面工作台 + Headless CLI 同一二进制双模运行**：
 - **无参启动**：呼出跨平台原生桌面工作台（聚焦于 XTRACT 情报工作台，五维情报聚合、侧栏类型筛选与四维排序、长文沉浸式阅读、离线视频流式播放与设置中心）；
 - **带参启动**：命中命令行白名单时直接进入 Headless CLI，stdout 输出标准 JSON，stderr 输出诊断进度，支持终端与下游 Agent 管道组合。
@@ -75,8 +75,7 @@ xtract/
 └── ~/Documents/Xtract/     # 用户数据存储根目录 (可在设置中自定义，开发/生产统一)
     ├── config.env          # 持久化环境变量与设置配置 (模型 Key、代理、思考链等)
     ├── data/               # 本地数据持久化与缓存 (tweets.db, auth_state.json, browser_profile)
-    ├── articles/           # 单推自包含 Page Bundle ({author}/{tweet_id}/index.md)
-    └── reports/            # 研报与早报中心 (YYYY-MM-DD.md, trends_YYYY-MM-DD.md)
+    └── articles/           # 单推自包含 Page Bundle ({author}/{tweet_id}/index.md)
 ```
 
 ---

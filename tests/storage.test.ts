@@ -84,8 +84,8 @@ describe('Storage Module', () => {
     expect(res2.skipped).toBe(1);
     expect(storage.getTotalCount()).toBe(3);
 
-    // Query unsummarized tweets (recent 24h)
-    const recent = storage.getUnsummarizedTweets({ hours: 24 });
+    // Query recent tweets
+    const recent = storage.getRecentTweets({ limit: 10 });
     expect(recent.length).toBe(3);
     const ids = recent.map((t) => t.tweet_id);
     expect(ids).toContain('1001');
@@ -104,10 +104,6 @@ describe('Storage Module', () => {
     const highRtTweets = storage.getRecentTweets({ minRetweets: 1 });
     expect(highRtTweets.length).toBe(1);
     expect(highRtTweets[0].tweet_id).toBe('1001');
-
-    const unsummarizedFiltered = storage.getUnsummarizedTweets({ hours: 24, minLikes: 8 });
-    expect(unsummarizedFiltered.length).toBe(1);
-    expect(unsummarizedFiltered[0].tweet_id).toBe('1001');
 
     // Test get_tweet_by_id
     const t = storage.getTweetById('1001');

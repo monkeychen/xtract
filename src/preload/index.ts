@@ -8,7 +8,6 @@ import type {
   TweetContentType,
   LocalVideoStatus,
   VideoDownloadResult,
-  TrendTopic,
   DeleteFilter,
   DeleteResult,
   XListInfo,
@@ -17,7 +16,7 @@ import type {
 
 export interface StreamEvent {
   taskId: string;
-  stage: 'init' | 'refine_query' | 'fetch' | 'reasoning' | 'synthesis' | 'video_download' | 'batch_export' | 'done' | 'error';
+  stage: 'init' | 'fetch' | 'reasoning' | 'synthesis' | 'video_download' | 'batch_export' | 'done' | 'error';
   type?: 'reasoning' | 'content' | 'status';
   text?: string;
   progress?: number;
@@ -42,7 +41,6 @@ export interface AppConfigView {
   storageRoot: string;
   dataDir: string;
   articlesDir: string;
-  reportsDir: string;
   configEnvPath: string;
 }
 
@@ -82,31 +80,6 @@ export interface XtractAPI {
   // Configuration
   getConfig: () => Promise<AppConfigView>;
   updateConfig: (updates: Record<string, string>) => Promise<{ success: boolean; config: AppConfigView }>;
-
-  // Trends & Digest
-  getTrends: (
-    category?: string,
-    top?: number,
-    refresh?: boolean
-  ) => Promise<TrendTopic[] & { updatedAt?: string | null; fromCache?: boolean }>;
-  generateTrendsDigest: (options?: {
-    category?: string;
-    top?: number;
-    hours?: number;
-    minLikes?: number;
-    minRetweets?: number;
-    provider?: string;
-    authMode?: string;
-    model?: string;
-  }) => Promise<{ success: boolean; reportPath?: string; content?: string; error?: string }>;
-  generateDailyDigest: (options?: {
-    hours?: number;
-    minLikes?: number;
-    minRetweets?: number;
-    provider?: string;
-    authMode?: string;
-    model?: string;
-  }) => Promise<{ success: boolean; reportPath?: string; content?: string; error?: string }>;
 
   // Tweets & Timeline
   fetchFollowing: (options?: { pages?: number; limit?: number }) => Promise<{ fetched: number; inserted: number; skipped: number }>;
@@ -177,13 +150,6 @@ export const xtractApiImplementation: XtractAPI = {
 
   getConfig: () => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_GET),
   updateConfig: (updates) => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_UPDATE, updates),
-
-  getTrends: (category, top, refresh) =>
-    ipcRenderer.invoke(IPC_CHANNELS.TRENDS_FETCH, { category, top, refresh }),
-  generateTrendsDigest: (options) =>
-    ipcRenderer.invoke(IPC_CHANNELS.TRENDS_DIGEST, options),
-  generateDailyDigest: (options) =>
-    ipcRenderer.invoke(IPC_CHANNELS.DIGEST_DAILY, options),
 
   fetchFollowing: (options) =>
     ipcRenderer.invoke(IPC_CHANNELS.TWEETS_FETCH_FOLLOWING, options),

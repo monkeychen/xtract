@@ -3,7 +3,6 @@ import {
   parseTweetResult,
   parseTimelineInstructions,
   extractTimelineInstructions,
-  parseTrendsFromGraphQL,
   isTweetContentIncomplete,
   formatTweetTextWithMarkdownUrls,
   isArticleTweet,
@@ -191,79 +190,6 @@ describe('Client Parser Module', () => {
     const extractedFallback = extractTimelineInstructions(fallbackPayload);
     expect(extractedFallback.length).toBe(1);
     expect(extractedFallback[0].type).toBe('TimelinePinEntry');
-  });
-
-  it('test_parse_trends_from_graphql', () => {
-    const payload = {
-      data: {
-        timeline: {
-          instructions: [
-            {
-              type: 'TimelineAddEntries',
-              entries: [
-                {
-                  content: {
-                    itemContent: {
-                      __typename: 'TimelineTrend',
-                      name: 'Claude 3.7',
-                      rank: '1',
-                      trend_metadata: {
-                        domain_context: 'Technology · Trending',
-                        meta_description: '120K posts',
-                        url: {
-                          url: 'twitter://search?query=%22Claude+3.7%22',
-                        },
-                      },
-                    },
-                  },
-                },
-                {
-                  content: {
-                    itemContent: {
-                      __typename: 'TimelineTrend',
-                      name: 'Sponsored Brand Ad',
-                      promoted_metadata: { advertiser_name: 'AdCorp' },
-                      trend_metadata: {
-                        domain_context: 'Promoted by AdCorp',
-                        meta_description: 'Promoted by AdCorp',
-                      },
-                    },
-                  },
-                },
-                {
-                  content: {
-                    itemContent: {
-                      __typename: 'TimelineTrend',
-                      name: 'DeepSeek V3',
-                      rank: '2',
-                      trend_metadata: {
-                        domain_context: 'Artificial Intelligence',
-                        meta_description: '85K posts',
-                        url: {
-                          url: 'twitter://search?query=DeepSeek+V3',
-                        },
-                      },
-                    },
-                  },
-                },
-              ],
-            },
-          ],
-        },
-      },
-    };
-
-    const trends = parseTrendsFromGraphQL(payload);
-    expect(trends.length).toBe(2);
-    expect(trends[0].name).toBe('Claude 3.7');
-    expect(trends[0].query).toBe('Claude 3.7');
-    expect(trends[0].domain).toBe('Technology · Trending');
-    expect(trends[0].tweet_count).toBe('120K posts');
-    expect(trends[0].rank).toBe(1);
-
-    expect(trends[1].name).toBe('DeepSeek V3');
-    expect(trends[1].query).toBe('DeepSeek V3');
-    expect(trends[1].rank).toBe(2);
   });
 
   it('test_extract_lists_from_graphql', async () => {

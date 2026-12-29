@@ -12,7 +12,6 @@ import {
 import { resolveSingleOutputTarget } from '../cli/argv.js';
 import type {
   Tweet,
-  TrendTopic,
   DeleteFilter,
   DeleteResult,
   TweetQueryOptions,
@@ -148,11 +147,6 @@ export class Storage {
       );
       CREATE INDEX IF NOT EXISTS idx_created_at ON tweets(created_at);
       CREATE INDEX IF NOT EXISTS idx_fetched_at ON tweets(fetched_at);
-      CREATE TABLE IF NOT EXISTS trends_cache (
-        category TEXT PRIMARY KEY,
-        trends_json TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
     `);
 
     // 自动平滑迁移已有历史数据库表结构
@@ -516,30 +510,6 @@ export class Storage {
     return { inserted, skipped };
   }
 
-  public getUnsummarizedTweets(options: {
-    hours?: number;
-    limit?: number;
-    minLikes?: number;
-    minRetweets?: number;
-  } = {}): Tweet[] {
-    const hours = options.hours ?? 24;
-    const limit = options.limit ?? 150;
-    const minLikes = options.minLikes ?? 0;
-    const minRetweets = options.minRetweets ?? 0;
-
-    const cutoff = new Date(Date.now() - hours * 3600 * 1000).toISOString();
-
-    const stmt = this.db.prepare(`
-      SELECT * FROM tweets
-      WHERE fetched_at >= ? AND like_count >= ? AND retweet_count >= ?
-      ORDER BY created_at DESC, tweet_id DESC
-      LIMIT ?
-    `);
-
-    const rows = stmt.all(cutoff, minLikes, minRetweets, limit) as Record<string, unknown>[];
-    return rows.map(this.mapRowToTweet);
-  }
-
   public getTotalCount(): number {
     const row = this.db.prepare('SELECT COUNT(*) as count FROM tweets').get() as { count: number };
     return row ? row.count : 0;
@@ -741,34 +711,6 @@ export class Storage {
     options: { limit?: number; offset?: number; minLikes?: number; minRetweets?: number } = {}
   ): Tweet[] {
     return this.queryTweets({ ...options, query });
-  }
-
-  public getCachedTrends(category: string): { trends: TrendTopic[]; updatedAt: string } | null {
-    const row = this.db
-      .prepare('SELECT trends_json, updated_at FROM trends_cache WHERE category = ?')
-      .get(category.toLowerCase()) as { trends_json: string; updated_at: string } | undefined;
-    if (!row) return null;
-    try {
-      const trends = JSON.parse(row.trends_json) as TrendTopic[];
-      return { trends, updatedAt: row.updated_at };
-    } catch {
-      return null;
-    }
-  }
-
-  public saveCachedTrends(category: string, trends: TrendTopic[]): void {
-    const nowIso = new Date().toISOString();
-    this.db
-      .prepare(
-        `
-      INSERT INTO trends_cache (category, trends_json, updated_at)
-      VALUES (?, ?, ?)
-      ON CONFLICT(category) DO UPDATE SET
-        trends_json = excluded.trends_json,
-        updated_at = excluded.updated_at
-    `
-      )
-      .run(category.toLowerCase(), JSON.stringify(trends), nowIso);
   }
 
   public getThreadTweets(tweetId: string): Tweet[] {

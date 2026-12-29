@@ -67,16 +67,6 @@ export interface TweetBrief {
   local_markdown_path: string | null;
 }
 
-export interface TrendTopic {
-  rank: number;
-  name: string;
-  domain?: string;
-  tweet_count?: string | number;
-  raw_title?: string;
-  query?: string;
-  category?: string;
-}
-
 export interface LLMMessage {
   role: 'system' | 'user' | 'assistant';
   content: string;

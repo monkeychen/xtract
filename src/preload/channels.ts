@@ -9,11 +9,6 @@ export const IPC_CHANNELS = {
   CONFIG_GET: 'config:get',
   CONFIG_UPDATE: 'config:update',
 
-  // Trends & Digest
-  TRENDS_FETCH: 'trends:fetch',
-  TRENDS_DIGEST: 'trends:digest',
-  DIGEST_DAILY: 'digest:daily',
-
   // Tweets & Timeline
   TWEETS_FETCH_FOLLOWING: 'tweets:fetch-following',
   TWEETS_FETCH_RECOMMENDED: 'tweets:fetch-recommended',

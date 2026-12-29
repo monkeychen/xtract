@@ -4,7 +4,6 @@ import {
   type Tweet,
   type TweetContentType,
   type TweetVideoItem,
-  type TrendTopic,
   type XListInfo,
 } from '../types.js';
 
@@ -935,78 +934,6 @@ export function extractTimelineInstructions(data: any): any[] {
     }
   }
   return [];
-}
-
-/**
- * Extracts organic trends from ExplorePage or GenericTimelineById GraphQL responses.
- */
-export function parseTrendsFromGraphQL(payload: any): TrendTopic[] {
-  const trends: TrendTopic[] = [];
-  const seen = new Set<string>();
-
-  function processItemContent(ic: any, isAi = false): void {
-    if (!ic || typeof ic !== 'object') return;
-    if (ic.__typename !== 'TimelineTrend' && !isAi) return;
-
-    const name = ic.name;
-    if (!name || seen.has(name)) return;
-
-    // Filter out sponsored / promoted trends
-    if (ic.promoted_metadata) return;
-    const tm = ic.trend_metadata || {};
-    const metaDesc = tm.meta_description || '';
-    if (String(metaDesc).toLowerCase().includes('promoted')) return;
-
-    const domain = tm.domain_context || '';
-    let rank = trends.length + 1;
-    if (ic.rank) {
-      const parsedRank = parseInt(String(ic.rank), 10);
-      if (!isNaN(parsedRank)) rank = parsedRank;
-    }
-
-    // Extract search query
-    let query = name;
-    const deepLink = tm.url?.url || '';
-    if (deepLink.includes('query=')) {
-      const match = deepLink.match(/query=([^&]+)/);
-      if (match) {
-        try {
-          query = decodeURIComponent(match[1].replace(/\+/g, ' ')).replace(/^"|"$/g, '');
-        } catch {
-          // ignore decode errors
-        }
-      }
-    }
-
-    seen.add(name);
-    trends.push({
-      name,
-      query,
-      rank,
-      domain,
-      tweet_count: metaDesc && !metaDesc.toLowerCase().includes('promoted') ? metaDesc : '高热度讨论',
-    });
-  }
-
-  function walk(d: any): void {
-    if (!d || typeof d !== 'object') return;
-    if (d.itemContent) {
-      processItemContent(d.itemContent);
-    }
-    if (Array.isArray(d.items)) {
-      for (const sub of d.items) {
-        const subIc = sub?.item?.itemContent;
-        if (subIc) processItemContent(subIc, true);
-      }
-    }
-    for (const v of Object.values(d)) {
-      walk(v);
-    }
-  }
-
-  walk(payload);
-  trends.sort((a, b) => a.rank - b.rank);
-  return trends;
 }
 
 /**

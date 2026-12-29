@@ -89,11 +89,6 @@ describe('Preload & IPC Communication Bridge', () => {
     expect(typeof api.getConfig).toBe('function');
     expect(typeof api.updateConfig).toBe('function');
 
-    // Trends & Digest
-    expect(typeof api.getTrends).toBe('function');
-    expect(typeof api.generateTrendsDigest).toBe('function');
-    expect(typeof api.generateDailyDigest).toBe('function');
-
     // Tweets & Search
     expect(typeof api.fetchFollowing).toBe('function');
     expect(typeof api.fetchRecommended).toBe('function');
@@ -126,9 +121,6 @@ describe('Preload & IPC Communication Bridge', () => {
     expect(mockHandlers.has(IPC_CHANNELS.AUTH_CHECK)).toBe(true);
     expect(mockHandlers.has(IPC_CHANNELS.CONFIG_GET)).toBe(true);
     expect(mockHandlers.has(IPC_CHANNELS.CONFIG_UPDATE)).toBe(true);
-    expect(mockHandlers.has(IPC_CHANNELS.TRENDS_FETCH)).toBe(true);
-    expect(mockHandlers.has(IPC_CHANNELS.TRENDS_DIGEST)).toBe(true);
-    expect(mockHandlers.has(IPC_CHANNELS.DIGEST_DAILY)).toBe(true);
     expect(mockHandlers.has(IPC_CHANNELS.TWEETS_FETCH_FOLLOWING)).toBe(true);
     expect(mockHandlers.has(IPC_CHANNELS.TWEETS_FETCH_RECOMMENDED)).toBe(true);
     expect(mockHandlers.has(IPC_CHANNELS.TWEETS_LIST)).toBe(true);
@@ -161,14 +153,12 @@ describe('Preload & IPC Communication Bridge', () => {
       expect(typeof config.storageRoot).toBe('string');
       expect(typeof config.dataDir).toBe('string');
       expect(typeof config.articlesDir).toBe('string');
-      expect(typeof config.reportsDir).toBe('string');
       expect(typeof config.configEnvPath).toBe('string');
       expect(typeof config.appVersion).toBe('string');
       expect(config.appVersion).toBe(PKG_VERSION);
       // 子目录由 path.join 生成，Windows 上是反斜杠——断言必须用同源构造而非字面斜杠模板串
       expect(config.dataDir).toBe(path.join(config.storageRoot, 'data'));
       expect(config.articlesDir).toBe(path.join(config.storageRoot, 'articles'));
-      expect(config.reportsDir).toBe(path.join(config.storageRoot, 'reports'));
       expect(config.configEnvPath).toBe(path.join(config.storageRoot, 'config.env'));
     } finally {
       if (origContentTypes === undefined) delete process.env.FETCH_CONTENT_TYPES;
@@ -202,7 +192,6 @@ describe('Preload & IPC Communication Bridge', () => {
     expect(res.config.storageRoot).toBe(customRoot);
     expect(res.config.dataDir).toBe(path.join(customRoot, 'data'));
     expect(res.config.articlesDir).toBe(path.join(customRoot, 'articles'));
-    expect(res.config.reportsDir).toBe(path.join(customRoot, 'reports'));
     expect(res.config.configEnvPath).toBe(path.join(customRoot, 'config.env'));
 
     const reloaded = await xtractApiImplementation.getConfig();
@@ -224,17 +213,6 @@ describe('Preload & IPC Communication Bridge', () => {
 
     expect(typeof unsubscribe).toBe('function');
     unsubscribe();
-  });
-
-  it('Preload getTrends without refresh should return empty list fromCache when cache misses without hitting network', async () => {
-    registerIpcHandlers();
-
-    // Use a unique category to ensure cache miss
-    const res = await xtractApiImplementation.getTrends('nonexistent_category_test', 10, false);
-    expect(Array.isArray(res)).toBe(true);
-    expect(res.length).toBe(0);
-    expect(res.fromCache).toBe(true);
-    expect(res.updatedAt).toBeNull();
   });
 
   it('Preload selectDirectory should invoke DIALOG_SELECT_DIRECTORY and return chosen path', async () => {

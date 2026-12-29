@@ -8,8 +8,8 @@ import type {
   LocalVideoStatus,
   VideoDownloadResult,
 } from '../types';
-import type { Tweet, TrendTopic, DeleteFilter, DeleteResult, TweetQueryOptions } from '../types';
-import { MOCK_REPORTS, MOCK_TRENDS, MOCK_TWEETS } from '../types';
+import type { Tweet, DeleteFilter, DeleteResult, TweetQueryOptions } from '../types';
+import { MOCK_TWEETS } from '../types';
 import { classifyTweet } from '../views/studio/logic';
 
 class ApiService {
@@ -87,7 +87,6 @@ class ApiService {
       storageRoot: '~/Documents/Xtract',
       dataDir: '~/Documents/Xtract/data',
       articlesDir: '~/Documents/Xtract/articles',
-      reportsDir: '~/Documents/Xtract/reports',
       configEnvPath: '~/Documents/Xtract/config.env',
     };
   }
@@ -122,7 +121,6 @@ class ApiService {
         storageRoot: newStorageRoot,
         dataDir: `${newStorageRoot}/data`,
         articlesDir: `${newStorageRoot}/articles`,
-        reportsDir: `${newStorageRoot}/reports`,
         configEnvPath: `${newStorageRoot}/config.env`,
       },
     };
@@ -186,26 +184,6 @@ class ApiService {
       return window.xtractAPI.fetchOnlineLists();
     }
     return this.getUserLists();
-  }
-
-  async getTrends(
-    category: string = 'tech',
-    options: { top?: number; refresh?: boolean } | number = 10
-  ): Promise<TrendTopic[] & { updatedAt?: string; fromCache?: boolean }> {
-    const top = typeof options === 'number' ? options : options?.top || 10;
-    const refresh = typeof options === 'object' ? Boolean(options.refresh) : false;
-
-    if (this.hasNativeApi()) {
-      return (await window.xtractAPI.getTrends(category, top, refresh)) as any;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    const list: any =
-      category === 'all'
-        ? [...MOCK_TRENDS]
-        : MOCK_TRENDS.filter((t) => t.category === category || category === 'tech');
-    list.updatedAt = new Date().toISOString();
-    list.fromCache = !refresh;
-    return list;
   }
 
   async listTweets(options: TweetQueryOptions = {}): Promise<Tweet[]> {
@@ -474,61 +452,6 @@ class ApiService {
       updatedCount,
       bookmarkedCount: this.demoBookmarks.size,
     };
-  }
-
-  async generateDailyDigest(options: any, onProgress?: (event: StreamEvent) => void) {
-    if (this.hasNativeApi()) {
-      const unsubscribe = this.onStreamEvent((event) => {
-        onProgress?.(event);
-      });
-      try {
-        const res = await window.xtractAPI.generateDailyDigest(options);
-        return res;
-      } finally {
-        unsubscribe();
-      }
-    }
-
-    // Standalone mock stream generator for smooth UX preview
-    const taskId = 'task-' + Date.now();
-    onProgress?.({ taskId, stage: 'init', type: 'status', text: '正在过滤本地 24h 高信噪比推文...', progress: 10 });
-    await new Promise((r) => setTimeout(r, 600));
-
-    onProgress?.({ taskId, stage: 'reasoning', type: 'reasoning', text: '正在进行深度长推理与信噪比研判...\n- 识别到核心议题：端侧推理架构与长思维链落地\n- 剔除低质灌水推文 24 篇\n- 提炼代表性博主论点 (@karpathy, @swyx)' });
-    await new Promise((r) => setTimeout(r, 1200));
-
-    onProgress?.({ taskId, stage: 'synthesis', type: 'content', text: '# 🗞️ X 每日情报晨报\n\n## 核心热点聚焦\n今日全网核心聚焦于混合推理在开发运维工具中的落地...', progress: 90 });
-    await new Promise((r) => setTimeout(r, 800));
-
-    onProgress?.({ taskId, stage: 'done', type: 'status', text: '研报生成完毕！已落盘至 reports/', progress: 100 });
-    return { success: true, reportPath: 'reports/2026-09-27.md', content: MOCK_REPORTS[0].markdownContent };
-  }
-
-  async generateTrendsDigest(options: any, onProgress?: (event: StreamEvent) => void) {
-    if (this.hasNativeApi()) {
-      const unsubscribe = this.onStreamEvent((event) => {
-        onProgress?.(event);
-      });
-      try {
-        const res = await window.xtractAPI.generateTrendsDigest(options);
-        return res;
-      } finally {
-        unsubscribe();
-      }
-    }
-
-    const taskId = 'task-trend-' + Date.now();
-    onProgress?.({ taskId, stage: 'init', type: 'status', text: '正在抓取全网实时热门趋势榜单...', progress: 15 });
-    await new Promise((r) => setTimeout(r, 600));
-
-    onProgress?.({ taskId, stage: 'refine_query', type: 'status', text: '大模型实体提炼：提炼核心检索实体 "Claude 3.7", "DeepSeek V4"...', progress: 35 });
-    await new Promise((r) => setTimeout(r, 800));
-
-    onProgress?.({ taskId, stage: 'reasoning', type: 'reasoning', text: '模型 High 思考链启动：\n- 话题 1 (Claude 3.7): 互动量 185.4K，情绪指数偏正面，关键议题集中在测试时计算（Test-time compute）\n- 话题 2 (DeepSeek V4): 开源权重社区适配热烈\n- 正在聚类主要技术分歧点...' });
-    await new Promise((r) => setTimeout(r, 1500));
-
-    onProgress?.({ taskId, stage: 'done', type: 'status', text: '趋势深度研报已归档！', progress: 100 });
-    return { success: true, reportPath: 'reports/trends_2026-09-27.md', content: MOCK_REPORTS[0].markdownContent };
   }
 
   onStreamEvent(callback: (event: StreamEvent) => void): () => void {

@@ -20,12 +20,11 @@ describe('Configurable Storage Root & Fixed Subdirectories (TDD)', () => {
     }
   });
 
-  it('1. Default storage root should be ~/Documents/Xtract with fixed data/, articles/ and reports/ subdirs', () => {
+  it('1. Default storage root should be ~/Documents/Xtract with fixed data/ and articles/ subdirs', () => {
     const expectedRoot = path.join(os.homedir(), 'Documents', 'Xtract');
     expect(Config.STORAGE_ROOT).toBe(expectedRoot);
     expect(Config.DATA_DIR).toBe(path.join(expectedRoot, 'data'));
     expect(Config.ARTICLES_DIR).toBe(path.join(expectedRoot, 'articles'));
-    expect(Config.REPORTS_DIR).toBe(path.join(expectedRoot, 'reports'));
     expect(Config.CONFIG_ENV_PATH).toBe(path.join(expectedRoot, 'config.env'));
     expect(Config.DB_PATH).toBe(path.join(expectedRoot, 'data', 'tweets.db'));
     expect(Config.AUTH_STATE_PATH).toBe(path.join(expectedRoot, 'data', 'auth_state.json'));
@@ -36,7 +35,6 @@ describe('Configurable Storage Root & Fixed Subdirectories (TDD)', () => {
     expect(Config.STORAGE_ROOT).toBe(testRoot);
     expect(Config.DATA_DIR).toBe(path.join(testRoot, 'data'));
     expect(Config.ARTICLES_DIR).toBe(path.join(testRoot, 'articles'));
-    expect(Config.REPORTS_DIR).toBe(path.join(testRoot, 'reports'));
     expect(Config.CONFIG_ENV_PATH).toBe(path.join(testRoot, 'config.env'));
     expect(Config.DB_PATH).toBe(path.join(testRoot, 'data', 'tweets.db'));
   });
@@ -47,7 +45,6 @@ describe('Configurable Storage Root & Fixed Subdirectories (TDD)', () => {
     expect(Config.STORAGE_ROOT).toBe(expected);
     expect(Config.DATA_DIR).toBe(path.join(expected, 'data'));
     expect(Config.ARTICLES_DIR).toBe(path.join(expected, 'articles'));
-    expect(Config.REPORTS_DIR).toBe(path.join(expected, 'reports'));
     expect(Config.CONFIG_ENV_PATH).toBe(path.join(expected, 'config.env'));
   });
 

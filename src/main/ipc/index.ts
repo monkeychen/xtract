@@ -146,7 +146,6 @@ export function registerIpcHandlers(
       storageRoot: Config.STORAGE_ROOT,
       dataDir: Config.DATA_DIR,
       articlesDir: Config.ARTICLES_DIR,
-      reportsDir: Config.REPORTS_DIR,
       configEnvPath: Config.CONFIG_ENV_PATH,
     };
   });
@@ -236,7 +235,6 @@ export function registerIpcHandlers(
           storageRoot: Config.STORAGE_ROOT,
           dataDir: Config.DATA_DIR,
           articlesDir: Config.ARTICLES_DIR,
-          reportsDir: Config.REPORTS_DIR,
           configEnvPath: Config.CONFIG_ENV_PATH,
         },
       };
@@ -244,150 +242,7 @@ export function registerIpcHandlers(
   );
 
 
-  // 3. Trends & Digest
-  ipcMain.handle(
-    IPC_CHANNELS.TRENDS_FETCH,
-    async (_event, args?: { category?: string; top?: number; refresh?: boolean }) => {
-      const category = args?.category || 'tech';
-      const top = args?.top || 10;
-
-      // 1. Check local cache first if not explicitly asked to refresh
-      if (!args?.refresh) {
-        const cached = storage.getCachedTrends(category);
-        if (cached && cached.trends.length > 0) {
-          const list: any = cached.trends.slice(0, top);
-          list.updatedAt = cached.updatedAt;
-          list.fromCache = true;
-          return list;
-        }
-        // Cache miss: return empty list immediately without hitting network/launching browser
-        const emptyList: any = [];
-        emptyList.updatedAt = null;
-        emptyList.fromCache = true;
-        return emptyList;
-      }
-
-      // 2. Fetch fresh trends from X
-      const client = new XClient();
-      const fresh = await client.fetchExploreTrends({
-        category,
-        top,
-      });
-
-      storage.saveCachedTrends(category, fresh);
-      const list: any = fresh.slice(0, top);
-      list.updatedAt = new Date().toISOString();
-      list.fromCache = false;
-      return list;
-    }
-  );
-
-  ipcMain.handle(
-    IPC_CHANNELS.TRENDS_DIGEST,
-    async (event, options?: {
-      category?: string;
-      top?: number;
-      hours?: number;
-      minLikes?: number;
-      minRetweets?: number;
-      provider?: string;
-      authMode?: string;
-      model?: string;
-    }) => {
-      const taskId = `trends_${Date.now()}`;
-      try {
-        const reportPath = await pipeline.runTrendsDigest({
-          ...options,
-          onProgress: (p) => {
-            const streamEv: StreamEvent = {
-              taskId,
-              stage: p.stage as any,
-              type: 'status',
-              text: p.message,
-              progress: p.progress,
-              meta: p.meta,
-            };
-            event.sender.send(IPC_CHANNELS.STREAM_EVENT, streamEv);
-          },
-          onChunk: (chunk) => {
-            const streamEv: StreamEvent = {
-              taskId,
-              stage: chunk.type === 'reasoning' ? 'reasoning' : 'synthesis',
-              type: chunk.type,
-              text: chunk.text,
-            };
-            event.sender.send(IPC_CHANNELS.STREAM_EVENT, streamEv);
-          },
-        });
-
-        if (!reportPath || !fs.existsSync(reportPath)) {
-          return { success: false, error: '研报未能生成' };
-        }
-
-        const content = fs.readFileSync(reportPath, 'utf-8');
-        return { success: true, reportPath, content };
-      } catch (err: any) {
-        const streamEv: StreamEvent = {
-          taskId,
-          stage: 'error',
-          type: 'status',
-          text: err?.message || String(err),
-        };
-        event.sender.send(IPC_CHANNELS.STREAM_EVENT, streamEv);
-        return { success: false, error: err?.message || String(err) };
-      }
-    }
-  );
-
-  ipcMain.handle(
-    IPC_CHANNELS.DIGEST_DAILY,
-    async (event, options?: {
-      hours?: number;
-      minLikes?: number;
-      minRetweets?: number;
-      provider?: string;
-      authMode?: string;
-      model?: string;
-    }) => {
-      const taskId = `daily_${Date.now()}`;
-      try {
-        const reportPath = await pipeline.generateReport({
-          ...options,
-          onProgress: (p) => {
-            const streamEv: StreamEvent = {
-              taskId,
-              stage: p.stage as any,
-              type: 'status',
-              text: p.message,
-              progress: p.progress,
-              meta: p.meta,
-            };
-            event.sender.send(IPC_CHANNELS.STREAM_EVENT, streamEv);
-          },
-          onChunk: (chunk) => {
-            const streamEv: StreamEvent = {
-              taskId,
-              stage: chunk.type === 'reasoning' ? 'reasoning' : 'synthesis',
-              type: chunk.type,
-              text: chunk.text,
-            };
-            event.sender.send(IPC_CHANNELS.STREAM_EVENT, streamEv);
-          },
-        });
-
-        if (!reportPath || !fs.existsSync(reportPath)) {
-          return { success: false, error: '早报未能生成（数据库可能缺少时间窗口内推文）' };
-        }
-
-        const content = fs.readFileSync(reportPath, 'utf-8');
-        return { success: true, reportPath, content };
-      } catch (err: any) {
-        return { success: false, error: err?.message || String(err) };
-      }
-    }
-  );
-
-  // 4. Tweets & Timeline
+  // 3. Tweets & Timeline
   ipcMain.handle(
     IPC_CHANNELS.TWEETS_FETCH_FOLLOWING,
     async (event, options?: { pages?: number; limit?: number }) => {

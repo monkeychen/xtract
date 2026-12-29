@@ -58,18 +58,13 @@ export class Config {
     return path.join(this.STORAGE_ROOT, 'data');
   }
 
-  /** 归档产物与研报固定存放于 <storageRoot>/articles */
+  /** 归档产物固定存放于 <storageRoot>/articles */
   static get ARTICLES_DIR(): string {
     return path.join(this.STORAGE_ROOT, 'articles');
   }
 
   static get RAW_DIR(): string {
     return path.join(this.DATA_DIR, 'raw');
-  }
-
-  /** 研报与早报固定存放于 <storageRoot>/reports */
-  static get REPORTS_DIR(): string {
-    return path.join(this.STORAGE_ROOT, 'reports');
   }
 
   /** 持久化配置固定存放于 <storageRoot>/config.env */
@@ -99,7 +94,7 @@ export class Config {
 
   /** 自动确保根目录及固定二级子目录存在 */
   static ensureDirectories(): void {
-    const dirs = [this.STORAGE_ROOT, this.DATA_DIR, this.ARTICLES_DIR, this.REPORTS_DIR, this.RAW_DIR];
+    const dirs = [this.STORAGE_ROOT, this.DATA_DIR, this.ARTICLES_DIR, this.RAW_DIR];
     for (const dir of dirs) {
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
@@ -379,7 +374,7 @@ export class Config {
   }
 
   static ensureDirs(): void {
-    for (const dir of [this.DATA_DIR, this.RAW_DIR, this.REPORTS_DIR, this.BROWSER_PROFILE_DIR]) {
+    for (const dir of [this.DATA_DIR, this.RAW_DIR, this.BROWSER_PROFILE_DIR]) {
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }

@@ -1,9 +1,6 @@
 import React from 'react';
-import type { ActiveTab } from '../types.js';
 
 interface MastheadProps {
-  activeTab?: ActiveTab;
-  onSelectTab?: (tab: ActiveTab) => void;
   onOpenSettings: () => void;
   isBookmarksView?: boolean;
   bookmarkedCount?: number;

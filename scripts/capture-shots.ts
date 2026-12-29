@@ -128,7 +128,6 @@ async function main() {
         storageRoot: '~/Documents/Xtract',
         dataDir: '~/Documents/Xtract/data',
         articlesDir: '~/Documents/Xtract/articles',
-        reportsDir: '~/Documents/Xtract/reports',
         configEnvPath: '~/Documents/Xtract/config.env',
       }),
       updateConfig: async () => ({ success: true, config: {} }),

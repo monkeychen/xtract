@@ -1,9 +1,9 @@
 # Xtract 系统总体架构设计文档 (System Architecture Document)
 
-> **文档修订**：r3（本文档自身修订号，与产品版本相互独立）  
-> **对齐产品版本**：v0.1.4  
-> **更新时间**：2026-11-25  
-> **项目定位**：Xtract - 基于纯 HTTP SSR 秒级直取与 Electron 内置隐藏窗口协议层拦截的高保真 X（Twitter）全景情报自动化挖掘与多大模型结构化研报系统。
+> **文档修订**：r4（本文档自身修订号，与产品版本相互独立）  
+> **对齐产品版本**：v0.2.2  
+> **更新时间**：2026-12-29  
+> **项目定位**：Xtract - 基于纯 HTTP SSR 秒级直取与 Electron 内置隐藏窗口协议层拦截的高保真 X（Twitter）全景情报采集、本地离线归档与多大模型底座系统。
 
 ---
 
@@ -11,7 +11,7 @@
 
 ### 1.1 业务背景与系统边界
 在海量社交媒体信息流中，X（Twitter）是全球顶尖技术人员、商业领袖与媒体发布第一手突发信息的集散地。然而，平台充斥着情绪水帖、营销广告、长尾旧帖与信息碎片。  
-本系统的目标是通过自动化手段打通从「全网热搜/特定关注」到「本地可溯源数据资产」，再到「多大模型深度长思考结构化研报」的情报闭环。
+本系统的目标是通过确定性自动化工程手段，打通从「五维信息流采集（关注/推荐/博主/列表/搜索）」到「SQLite 增量去重与沉浸式阅读」，再到「自包含 Markdown/媒体归档与下游 Agent 管道消费」的完整个人情报闭环，并保留统一的 7 大模型底层驱动与配置能力供后续 AI 特性按需接入。
 
 ### 1.2 第一性原理设计哲学
 1. **解耦「确定性工程」与「非确定性智能」**：
@@ -34,17 +34,16 @@
 ```mermaid
 flowchart TD
     subgraph UI ["1. 交互与展示层 (Presentation Layer)"]
-        STUDIO_UI["XTRACT 情报工作台 (StudioView)\n五维源切换 / 单行类型筛选与四维排序 / 离线与在线视频播放 / 原生 TweetMarkdown 专栏排版 / 设置中心\n(views/studio/ 下按职责拆分为纯函数层 + 编排 hook + 6 个展示组件)"]
-        CLI["src/main/index.ts (Commander CLI & GUI 分发器)"]
+        STUDIO_UI["XTRACT 情报工作台 (StudioView)\n五维源切换 / 单行类型筛选与四维排序 / 离线与在线视频播放 / 原生 TweetMarkdown 专栏排版 / 精选收藏 / 设置中心\n(views/studio/ 下按职责拆分为纯函数层 + 编排 hook + 6 个展示组件)"]
+        CLI["src/main/cli/ (v0.2.0 单层动词 CLI & 统一 JSON 契约)"]
         AUTH_UI["浏览器登录态导入 (macOS Chrome Cookie 解密 / 手动凭据)"]
-        MD_VIEW["Markdown 研报 / Page Bundle 离线推文文档"]
+        MD_VIEW["Page Bundle 离线推文文档与双模式批量导出"]
     end
 
     subgraph ORCH ["2. 业务编排层 (Pipeline Orchestration Layer)"]
-        CORE_PIPE["src/main/pipeline/index.ts\n(Following / Recommended / Digest / Trends / Export 调度控制器)"]
-        FRESH_LOCK["时效性时间锁控制器 (since: 注入 & UTC 校验)"]
+        CORE_PIPE["src/main/pipeline/index.ts\n(Following / Recommended / User / List / Search / Export 调度控制器)"]
         LIMIT_CTRL["严格条数约束与提前退出控制器 (Limit & Early Stop)"]
-        SERIAL_CTRL["安全串行节流控制器 (Safe Sequential Pacing)"]
+        SYNC_CTRL["缺全文静默补齐与并发安全控制器"]
     end
 
     subgraph CRAWL ["3. 数据拦截与采集层 (Data Interception Layer)"]
@@ -54,20 +53,19 @@ flowchart TD
         HTML_PARSER["src/main/client/parser.ts (x-web SSR 分片合并 / 专栏与时间线解析)"]
     end
 
-    subgraph LLM ["4. 统一多模型调度层 (Unified LLM Layer)"]
-        FACTORY["src/main/llm/index.ts (大模型提供商统一驱动工厂)"]
-        BASE_LLM["src/main/types.ts (抽象驱动与通用 Message 契约)"]
+    subgraph LLM ["4. 统一多模型驱动底座 (Unified LLM Foundation)"]
+        FACTORY["src/main/llm/index.ts (7 大模型提供商统一驱动工厂)"]
+        BASE_LLM["src/main/types.ts (通用 LLMMessage / StreamChunk 契约)"]
         OAI_COMPAT["OpenAI 兼容协议驱动 (DeepSeek / Qwen / Zhipu / MiniMax / Kimi)"]
         ACC_DRV["账号免 Key / Token Plan 专属端点路由"]
         SSE_STREAM["SSE 流式处理器 (长思维链实时流式接收)"]
-        SUMMARIZER["src/main/pipeline/summarizer.ts (AI 搜索词提炼 & 结构化研报生成)"]
     end
 
     subgraph STORAGE ["5. 本地持久化与资产层 (Persistence Layer)"]
-        SQLITE[("data/tweets.db (better-sqlite3 增量去重与多维筛选排序)")]
+        SQLITE[("data/tweets.db (better-sqlite3 增量去重、收藏与多维筛选排序)")]
         MEDIA_PROTO["src/main/media-protocol.ts (xtract-media:// Range 206 离线视频流)"]
         RAW_BACKUP[("data/raw/ (原始抓取快照备份)")]
-        OUTPUT_ASSETS[("articles/ & reports/ (Page Bundle 独立推文包、图文视频与研报)")]
+        OUTPUT_ASSETS[("articles/ (Page Bundle 独立推文包、图文视频与双模式导出产物)")]
     end
 
     UI --> ORCH
@@ -83,76 +81,47 @@ flowchart TD
 
 | 架构层级 | 核心模块 | 职责与边界 |
 | :--- | :--- | :--- |
-| **1. 交互与展示层** | `src/renderer/src/views/StudioView.tsx`（纯布局容器）<br>`src/renderer/src/views/studio/`（9 个职责单一模块）<br>`src/main/index.ts` | **GUI 核心**：情报工作台（StudioView）收敛关注流、推荐流、博主追踪、X 列表、全网搜索五维情报，侧栏集成单行 38px 内容类型筛选与四维排序下拉工具条。<br>**模块划分**：`logic.ts`（纯函数层，禁止 React 依赖）、`formatters.tsx`（展示格式化）、`useStudioData.ts`（状态与业务编排）、`StudioDataSourceBar` / `TweetListPane` / `TweetDetailPane` / `TweetVideoPlayer` / `BatchActions` / `ImageLightbox`（展示组件）。<br>**CLI 双模**：解析命令行指令参数，面向终端与 Agent 提供纯 JSON 管道。 |
-| **2. 业务编排层** | `src/main/pipeline/index.ts` | 串联全生命周期流水线，执行内容类型过滤（`FETCH_CONTENT_TYPES`）、时效性计算（`--hours`）、严格数量约束（`--limit` 截断与提前退出）、AI 关键词提炼、安全串行抓取步长控制与产物导出。 |
-| **3. 数据拦截层** | `src/main/client/index.ts`<br>`src/main/client/hidden-browser.ts`<br>`src/main/client/parser.ts` | **双轨零弹窗采集**：单推 / X Article 通过 `undici.fetch` 纯 HTTP SSR 直取（~1s）；全量时间线与热搜在 Electron 运行时复用内置隐藏窗口 `BrowserWindow({ show: false })` + CDP Network（零弹窗、零外部 Chrome 进程，纯 Node 开发态回退 Playwright）。协议层严格隔离 `HomeLatestTimeline*`（关注流）与 `HomeTimeline*`（推荐流），全面兼容 `x-web` 新版载荷。 |
-| **4. 模型调度层** | `src/main/llm/index.ts`<br>`src/main/pipeline/summarizer.ts` | 屏蔽国内外 7 大厂商协议差异，提供长思维链（`reasoning_effort: "high"`）的原生流式支持，负责 Prompt 组装与研报渲染。 |
+| **1. 交互与展示层** | `src/renderer/src/views/StudioView.tsx`（纯布局容器）<br>`src/renderer/src/views/studio/`（9 个职责单一模块）<br>`src/main/cli/`（8 个单层动词模块） | **GUI 核心**：情报工作台（StudioView）收敛关注流、推荐流、博主追踪、X 列表、全网搜索五维情报，侧栏集成单行 38px 内容类型筛选与四维排序下拉工具条，顶部提供全局「★ 收藏」与「⚙️ 设置」入口。<br>**CLI 双模**：通过 `src/main/index.ts` 分发至 `src/main/cli/`，面向终端与 Agent 提供统一 `{ ok, data } / { ok, error }` JSON 管道。 |
+| **2. 业务编排层** | `src/main/pipeline/index.ts` | 串联五维采集入库、内容类型过滤（`FETCH_CONTENT_TYPES`）、严格数量约束（`--limit` 截断与提前退出）、缺全文静默补齐与独立/合并双模式批量导出。 |
+| **3. 数据拦截层** | `src/main/client/index.ts`<br>`src/main/client/hidden-browser.ts`<br>`src/main/client/parser.ts` | **双轨零弹窗采集**：单推 / X Article 通过 `undici.fetch` 纯 HTTP SSR 直取（~1s）；全量时间线在 Electron 运行时复用内置隐藏窗口 `BrowserWindow({ show: false })` + CDP Network（零弹窗、零外部 Chrome 进程，纯 Node 开发态回退 Playwright）。协议层严格隔离 `HomeLatestTimeline*`（关注流）与 `HomeTimeline*`（推荐流），全面兼容 `x-web` `data-graphql-request-stream` 与 `$_TSR` 载荷。 |
+| **4. 模型驱动底座** | `src/main/llm/index.ts` | 屏蔽国内外 7 大厂商协议差异，提供长思维链（`reasoning_effort: "high"`）与 SSE 流式能力，与设置中心配置持久化联动，为后续版本 AI 能力提供统一底层支撑。 |
 | **5. 本地持久化层** | `src/main/storage/index.ts`<br>`src/main/storage/video-downloader.ts`<br>`src/main/media-protocol.ts` | 基于 better-sqlite3 管理推文唯一索引去重、多维筛选（来源/类型/点赞）与排序（发布/抓取/点赞/浏览）；维护 `~/Documents/Xtract/` Page Bundle 资产（Markdown + 图片 + 按需流式下载 MP4）与 `xtract-media://` Range 206 离线视频流及级联删除。 |
 
 ---
 
 ## 3. 核心业务数据流架构
 
-### 3.1 业务场景 A：全网趋势发现与深度研报流 (Explore Trends Pipeline)
-这是系统中最复杂的数据流，集成了 AI 搜索词提炼、防封串行节流、时效性时间锁与 SSE 长推理：
+### 3.1 业务场景 A：五维信息流采集与本地去重归档流 (Multi-Source Ingestion & Export Pipeline)
+以单层动词 CLI 或 GUI 工作台触发，覆盖关注流、推荐流、博主追踪、X 列表与全网搜索：
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as 用户 (CLI)
+    actor User as 用户 (GUI / CLI / Agent)
     participant Pipe as Pipeline 编排器
-    participant Client as Playwright 客户端
+    participant Client as XClient (HTTP SSR / 隐藏窗口)
     participant X as X (Twitter) 官方
-    participant Sum as Summarizer (提炼器)
-    participant LLM as 多大模型驱动 (Qwen/DeepSeek/GPT/Gemini)
     participant DB as SQLite 存储
-    participant FS as 磁盘输出 (Markdown)
+    participant FS as 本地归档 (Page Bundle)
 
-    User->>Pipe: xtract --trends-digest --hours 24
-    Pipe->>Client: 获取 Explore Trends 列表
-    Client->>X: 访问 /explore/tabs/keyword (带 Cookie)
-    X-->>Client: 返回 ExplorePage GraphQL 响应
-    Client-->>Pipe: 提取 Top N 趋势话题及候选新闻标题
-    
-    rect rgb(240, 248, 255)
-        note over Pipe,LLM: 阶段一：AI 搜索词智能提炼 (AI Query Refinement)
-        Pipe->>Sum: 提交超长新闻标题列表
-        Sum->>LLM: 提示提炼 2~4 个高命中搜索关键词
-        LLM-->>Sum: 返回精炼实体词 (如 "DeepSeek Huawei chips")
-        Sum-->>Pipe: 注入搜索上下文
-    end
+    User->>Pipe: xtract fetch --following / --user / --search
+    Pipe->>Client: 启动对应通道采集 (带 limit 与 contentTypes)
+    Client->>X: 纯 HTTP SSR 直取或隐藏窗口监听 GraphQL
+    X-->>Client: 返回 SSR JSON Stream / GraphQL 响应
+    Client-->>Pipe: 解析并过滤广告、转发壳与内容类型
+    Pipe->>DB: 批量主键幂等落库 (INSERT OR IGNORE)
+    Pipe-->>User: 返回 { fetched, inserted, skipped }
 
-    rect rgb(255, 250, 240)
-        note over Pipe,X: 阶段二：安全串行下钻与时效性注入 (Safe Sequential Fetch)
-        loop 每个提炼后的关键词 (带 2s 拟人节流)
-            Pipe->>Pipe: 动态计算 since:YYYY-MM-DD 时间锁
-            Pipe->>Client: 搜索 "关键词 since:YYYY-MM-DD"
-            Client->>X: 访问 SearchTimeline GraphQL 接口
-            X-->>Client: 返回最新推文数据流
-            Client-->>Pipe: 解析推文元数据
-            Pipe->>Pipe: UTC 时间戳二次精确硬校验 (剔除 > 24h 推文)
-            Pipe->>DB: 批量增量去重落库 (INSERT OR IGNORE)
-        end
-    end
-
-    rect rgb(245, 255, 245)
-        note over Pipe,FS: 阶段三：SSE 长思维链深度研报生成 (Streaming Synthesis)
-        Pipe->>Sum: 传入清洗后的话题与推文集合
-        Sum->>LLM: 发起 SSE 流式调用 (reasoning_effort: high)
-        loop 流式传输 (保持 TCP 活跃，防 ReadTimeout)
-            LLM-->>Sum: 持续下发思考过程 (Thinking Tokens)
-            Sum-->>User: 终端提示推理进行中 (已运行 X 秒...)
-        end
-        LLM-->>Sum: 输出完整结构化 Markdown 正文
-        Sum->>FS: 写入 output/reports/trends_YYYY-MM-DD.md
-        Sum-->>User: 终端打印生成报告路径及耗时统计
-    end
+    User->>Pipe: xtract view / download / export
+    Pipe->>DB: 查询本地推文（缺全文自动静默在线补齐）
+    Pipe->>FS: 落盘自包含 Page Bundle (index.md + images/ + videos/)
+    Pipe-->>User: 返回本地产物路径与统一 JSON 信封
 ```
 
-### 3.2 业务场景 B：主动高级搜索与离线无损归档流
-- 用户通过 `--search "query"` 或 `--user "name"` 触发；
-- 系统拦截推文后，不仅抓取作者元数据、发布时间、点赞转发数，还通过下载原始高清图或视频封面至独立推文包 `images/` 目录并转为本地相对路径引用（Page Bundle 模式）；
-- Markdown 输出彻底与外网图床解耦，即便 X 官方删帖或原图失效，本地离线文库仍永久可用。
+### 3.2 业务场景 B：独立 / 合并双模式批量导出流
+- 用户在工作台多选文章或通过 `xtract export --bookmarked --mode separate|merged -o <dir>` 触发；
+- 系统对本地缺失全文（如仅存标题预览的 X Article）先自动在线补抓，再下载原始高清图（与按开关下载 MP4 视频）转为相对路径引用；
+- 产物彻底与外网图床解耦，可直接交给 Obsidian、NotebookLM 或下游 AI Agent 消费。
 
 ---
 
@@ -198,5 +167,5 @@ flowchart LR
    推特音视频 CDN 强校验请求来源。主进程拦截 `*://*.twimg.com/*`，统一动态注入 `Referer: https://x.com/` 与 `Origin: https://x.com`，彻底杜绝 403 Forbidden 导致的推特流媒体拒播问题。
 
 ### 5.4 故障隔离与幂等设计
-- **抓取与分析解耦**：如果大模型因网络波动或欠费中断，所有已抓取的数据均已完整落库于 `data/tweets.db`。用户只需追加 `--report-only` 即可秒级重新生成研报，无需重复消耗推特抓取配额。
+- **采集与消费解耦**：所有已抓取数据均先完整落库于 `~/Documents/Xtract/data/tweets.db`。后续无论是批量导出、离线检索还是接入下游 Agent/大模型分析，均可直接基于本地库零成本重复执行，无需重复消耗推特抓取配额。
 - **SQLite 主键幂等性**：使用 `tweet_id PRIMARY KEY` 约束，同一条推文多次抓取自动执行 `INSERT OR IGNORE`，不污染数据库。

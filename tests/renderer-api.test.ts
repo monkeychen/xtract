@@ -42,15 +42,6 @@ describe('Renderer API Service (Dual-Mode: Standalone Browser & Electron Bridge)
     expect(list.fetched).toBe(20);
   });
 
-  it('getTrends should return categorized trend topics', async () => {
-    const techTrends = await api.getTrends('tech');
-    expect(techTrends.length).toBeGreaterThan(0);
-    expect(techTrends[0].name).toBeDefined();
-
-    const allTrends = await api.getTrends('all');
-    expect(allTrends.length).toBeGreaterThan(0);
-  });
-
   it('listTweets and searchTweets should support SNR filtering', async () => {
     const all = await api.listTweets({ minLikes: 0 });
     const filtered50 = await api.listTweets({ minLikes: 50 });

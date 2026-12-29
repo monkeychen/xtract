@@ -1,4 +1,4 @@
-import type { Tweet, TweetBrief, TrendTopic } from '../types.js';
+import type { Tweet, TweetBrief } from '../types.js';
 
 const BRIEF_TITLE_MAX_LEN = 80;
 
@@ -59,30 +59,6 @@ export function formatTweetTable(tweets: Tweet[], title: string, cmd = 'pnpm dev
   lines.push('💡 提示：');
   lines.push(`• 查看并保存单篇推文全文：${cmd} view <推文ID或URL>`);
   lines.push(`• 批量导出已收藏推文：${cmd} export --bookmarked -o <目标目录>\n`);
-
-  return lines.join('\n');
-}
-
-export function formatTrendsTable(trends: TrendTopic[], title: string, cmd = 'pnpm dev:cli --'): string {
-  const lines: string[] = [];
-  lines.push(`\n=== ${title} ===`);
-  lines.push('─'.repeat(80));
-  lines.push(
-    `${'#'.padEnd(4)} ${'趋势话题 / 热点'.padEnd(30)} ${'所属分类'.padEnd(16)} ${'热度指标'.padEnd(16)} 推荐检索 Query`
-  );
-  lines.push('─'.repeat(80));
-
-  trends.forEach((t, idx) => {
-    const rank = String(t.rank || idx + 1).padEnd(4);
-    const name = (t.name || '').padEnd(30).slice(0, 30);
-    const domain = (t.domain || 'General').padEnd(16).slice(0, 16);
-    const volume = String(t.tweet_count || '高讨论量').padEnd(16).slice(0, 16);
-    const query = t.query || t.name;
-    lines.push(`${rank} ${name} ${domain} ${volume} ${query}`);
-  });
-
-  lines.push('─'.repeat(80));
-  lines.push(`💡 提示：可使用 \`${cmd} --trends-digest\` 全自动对上述热点生成深度研报。\n`);
 
   return lines.join('\n');
 }
