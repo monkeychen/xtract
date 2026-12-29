@@ -339,6 +339,13 @@ flowchart TD
   2. 新增抗脆弱兜底通道：若主匹配为 0 且 HTML 含 `{\\"data\\":`，直接扫描 `value:"{\"data\":...}"` 载荷并验证解码对象含合法 `data` 字段（自动排除 `Result.Err`），抵御 X 未来再次调整枚举编码。
 - **教训**：解析第三方前端 SSR 序列化格式时，切忌对编译器/打包器可随时压缩的内部枚举名（如 `Result.Ok`）做唯一硬依赖，应以业务数据结构锚点（如 `{"data":...}`）作为抗脆弱兜底。
 
+### 坑 27：X `x-web` 将 SSR GraphQL 内联结果迁至纯 JSON `<script data-graphql-request-stream>`，全文抓取再次归零
+- **现象**：`v0.2.0` 发布次日（2026-12-29），抓取 `https://x.com/Hamburgerai/status/2137751711074943433` 全文失败：高速 SSR 通道未命中后回退浏览器，又触发 `page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE`。
+- **排查**：先对比 `git diff v0.1.7..52c57d0 --stat -- src/main/client/` 为空，排除 `v0.2.0` CLI 重构回归；再用真实 HTML 探针确认 X 前端将 SSR GraphQL 内联载荷从 JS 转义字符串（`$_TSR` 中的 `kind:0,value:"..."`）迁移到了纯 JSON 标签 `<script type="application/json" data-graphql-request-stream="">[...]</script>`（其中请求描述符为 `kind: 0`，响应项为 `kind: 1` 且结果在 `result: { kind: 0, value: { data: { ... } } }`）。旧解析器入口处硬写 `!html.includes('value:')`，直接短路返回空数组。
+- **解决**：在 [`src/main/client/parser.ts`](../src/main/client/parser.ts) 的 `extractSsrPayloadsFromHtml` 新增主通道，直接 `JSON.parse` `<script data-graphql-request-stream>` 数组并过滤出 `result.kind` 为 `0` 或 `'Result.Ok'` 且含合法 `data` 对象的载荷，同时保留旧版 `$_TSR` 字符串字面量与 `value:"{\"data\":..."` 兜底通道；在 [`tests/xweb-timeline.test.ts`](../tests/xweb-timeline.test.ts) 补齐 2 条回归用例。
+- **验证**：`Hamburgerai/2137751711074943433`（7,707 字、5 图）与 `Khazix0918/2137783884465201645`（10,932 字、14 图、11 段内嵌视频）均恢复为约 1 秒纯 HTTP SSR 直取，发布热修复 `v0.2.1`。
+- **教训**：遇到抓取故障先用 `git diff` 排除自身重构回归、再用探针看原始响应字节；解析 SSR HTML 时不要对单一脚本载体（如 `$_TSR`）或字面量特征（如 `value:`）做前置死短路，应按标签语义独立分通道解析并保留向后兜底。
+
 ---
 
 ## 五、交互设计与 Vibe Coding 哲学反思

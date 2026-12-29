@@ -31,7 +31,7 @@
 | **v0.1.6** | 精选文章收藏与右上角全局「★ 收藏」视图 | ✅ 已交付（已发布 tag） | SQLite 推文收藏属性与防批量误删保护；右上角「⚙️ 设置」右侧新增全局「★ 收藏」入口（含计数）与专属本地检索视图；详情栏/列表星标/浮动条批量收藏；详情页类型标签纯中文防折行；CLI `--list --bookmarked` | [`release-v0.1.6.md`](../archive/v0.1.6/release-v0.1.6.md) |
 | **v0.1.7** | 全入口输入守卫、博主专栏快车道与 x-web 兼容加固 | ✅ 已交付（本地 tag 就绪） | 博主追踪/X 列表单推 URL 0 秒拦截与引导、全网搜索单推按钮自适应、顶部 Masthead 居中防遮挡 Toast；博主追踪直连 `/articles` + 纯 HTTP SSR 1 秒快车道；全网搜索空结果早停；Electron CLI 多窗口防退出与 WebRTC STUN 消音；适配 X `x-web` `kind:0` SSR 改版与列表 `members_context` 人数/真实账号同步 | [`release-v0.1.7.md`](../archive/v0.1.7/release-v0.1.7.md) |
 | **v0.2.0** | CLI 单层动词架构重构与统一 JSON 契约 | ✅ 已交付（已发布 tag） | 废弃旧版 41 个扁平 flag 与趋势/早报 CLI 入口；重构为 8 个单层动词（`auth`/`fetch`/`view`/`download`/`export`/`list`/`bookmark`/`delete`）；统一 `{ ok, data }`/`{ ok, error }` JSON 信封；修正 `-o` 路径判定；打通 `download` 与双模式 `export` | [`release-v0.2.0.md`](../archive/v0.2.0/release-v0.2.0.md) |
-| **v0.2.1** | 紧急适配 X `x-web` `data-graphql-request-stream` SSR 改版 | ✅ 已交付（本地 tag 就绪） | `extractSsrPayloadsFromHtml` 新增纯 JSON `<script data-graphql-request-stream>` 解析通道（保留旧版 `$_TSR` 兜底），恢复单推、X Article 全文与博主/列表首屏 SSR 抓取 | — |
+| **v0.2.1** | 紧急适配 X `x-web` `data-graphql-request-stream` SSR 改版 | ✅ 已交付（已发布 tag） | `extractSsrPayloadsFromHtml` 新增纯 JSON `<script data-graphql-request-stream>` 解析通道（保留旧版 `$_TSR` 兜底），恢复单推、X Article 全文与博主/列表首屏 SSR 抓取 | [`release-v0.2.1.md`](../archive/v0.2.1/release-v0.2.1.md) |
 
 ---
 
@@ -41,7 +41,9 @@
 | :--- | :--- | :--- |
 | [`v0.1.0.md`](v0.1.0.md) | 产品规格（快照） | v0.1.0 发布时刻的完整功能规格，**冻结不改**；后续变更一律进新版本文档 |
 | [`v0.1.1.md`](v0.1.1.md) | 产品规格 | v0.1.0 发布后的真机验收修复、交互契约统一与双平台发版基建 |
-| [`v0.2.0.md`](v0.2.0.md) | 路线图 | 下一版本的业务需求与规划规格 |
+| [`release-v0.2.0.md`](../archive/v0.2.0/release-v0.2.0.md) | 发版说明（归档） | v0.2.0 CLI 单层动词架构重构与统一 JSON 契约交付记录（含 PRD / Spec 整组归档） |
+| [`release-v0.2.1.md`](../archive/v0.2.1/release-v0.2.1.md) | 发版说明（归档） | v0.2.1 X `x-web` `data-graphql-request-stream` SSR 改版热修复记录 |
+| [`roadmap-v0.2.0-legacy.md`](../archive/drafts/roadmap-v0.2.0-legacy.md) | 历史路线图（归档） | 原先留存的远期需求草稿，供后续版本规划参考 |
 
 系统设计与工程文档不在此目录，见 [`README.md`](file:///Users/chenzhian/workspace/ai/xtract/README.md) 的文档索引。
 
