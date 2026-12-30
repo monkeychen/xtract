@@ -36,7 +36,13 @@ function isChromiumSwitch(arg: string): boolean {
   return (
     arg.startsWith('--remote-debugging') ||
     arg.startsWith('--remote-allow-origins') ||
-    arg.startsWith('--inspect')
+    arg.startsWith('--inspect') ||
+    arg === '--no-sandbox' ||
+    arg === '--disable-gpu' ||
+    arg === '--disable-dev-shm-usage' ||
+    arg.startsWith('--user-data-dir') ||
+    arg.startsWith('--enable-logging') ||
+    arg.startsWith('--force-color-profile')
   );
 }
 

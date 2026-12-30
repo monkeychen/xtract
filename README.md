@@ -1,6 +1,6 @@
 # 🗞️ Xtract - X (Twitter) Intelligence Radar & AI Digest
 
-[![Version](https://img.shields.io/badge/version-0.2.1-informational.svg)](docs/prd/README.md)
+[![Version](https://img.shields.io/badge/version-0.2.2-informational.svg)](docs/prd/README.md)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-brightgreen.svg)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue.svg)](https://www.typescriptlang.org/)
@@ -188,20 +188,21 @@ CLI 输出的提示里会直接打印当前可用的完整命令，复制即可�
 ## 开发与质量门禁
 
 ```bash
-pnpm verify          # 一键门禁：lint + test + tsc + build + 打包 smoke
+pnpm verify          # 一键门禁：lint + test + tsc + build + 真实 Electron E2E + 打包 smoke
 ```
 
 门禁明细：
 
 ```bash
 pnpm lint            # 代码风格门禁
-pnpm test            # 单元 + 集成 + E2E 自动化测试
+pnpm test            # 单元 + 集成 + CLI E2E + UI 契约 E2E（35 个文件 / 452 项）
 npx tsc --noEmit     # 静态类型门禁
 pnpm build           # 生产构建门禁（vite + Electron 主进程/预加载编译）
+pnpm test:electron   # 真实 Electron 全栈 GUI E2E（零 xtractAPI mock，5 条真实 SQLite/磁盘闭环）
 pnpm package:dir && pnpm smoke  # 打包门禁：对真实 Xtract.app 产物验证 GUI/CLI 三种启动形态
 ```
 
-全部门禁全绿方可交付。当前覆盖 **451 项自动化用例**（33 个测试文件），含 **27 个真实浏览器 Playwright E2E 流程**与 **10 条 v0.2.0 CLI E2E 流程**。
+全部门禁全绿方可交付。当前覆盖 **457 项自动化用例**（36 个测试文件），含 **5 条真实 Electron 进程全栈 E2E**、**27 条 Renderer UI 契约 E2E** 与 **10 条 v0.2.0 CLI E2E 流程**。
 
 ---
 

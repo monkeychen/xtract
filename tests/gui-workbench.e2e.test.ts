@@ -7,7 +7,12 @@ import { chromium, type Browser, type Page } from 'playwright-core';
 // beforeAll 里 Vite dev server + Chrome 冷启动在 Windows runner 上可达 60s+
 vi.setConfig({ testTimeout: 20_000, hookTimeout: 120_000 });
 
-describe('GUI Workbench E2E Automated Tests (Real IPC & Zero-Mock Contract)', () => {
+/**
+ * Renderer UI Contract E2E（Vite + Headless Chrome + 契约 Mock window.xtractAPI）：
+ * 专注于 27 条细粒度 UI 交互以及需模拟外部 X 抓取/视频下载流转的场景。
+ * 真正启动 Electron 进程 + Preload + ipcMain + 真实 SQLite/磁盘的端到端测试见 `tests/electron-gui.e2e.test.ts`（`pnpm test:electron`）。
+ */
+describe('GUI Workbench Renderer UI Contract E2E (Vite + Chrome)', () => {
   let server: ViteDevServer;
   let browser: Browser;
   let page: Page;

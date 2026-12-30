@@ -65,6 +65,27 @@ describe('resolveUserArgs / isCliMode（三种运行形态）', () => {
     expect(resolveUserArgs(['Xtract', '--inspect=9229'], ELECTRON_PACKED)).toEqual([]);
     expect(isCliMode(['Xtract', '--remote-debugging-port=9222'], ELECTRON_PACKED)).toBe(false);
     expect(resolveUserArgs(['Xtract', '--remote-allow-origins=*', '--list'], ELECTRON_PACKED)).toEqual(['--list']);
+    // Playwright _electron.launch 额外可能注入的 Chromium 开关同样不得触发 CLI
+    expect(
+      resolveUserArgs(
+        [
+          'electron',
+          'dist-electron/main/index.js',
+          '--no-sandbox',
+          '--disable-gpu',
+          '--user-data-dir=/tmp/pw-profile',
+          '--enable-logging',
+          '--force-color-profile=srgb',
+        ],
+        ELECTRON_DEV
+      )
+    ).toEqual([]);
+    expect(
+      isCliMode(
+        ['electron', 'dist-electron/main/index.js', '--no-sandbox', '--user-data-dir=/tmp/pw'],
+        ELECTRON_DEV
+      )
+    ).toBe(false);
   });
 
   it('忽略裸 -- 分隔符', () => {

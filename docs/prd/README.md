@@ -1,8 +1,8 @@
 # Xtract 产品需求与版本索引 (Product Hub)
 
 > **文档性质**：Xtract 版本化产品需求索引与进度大盘
-> **更新时间**：2026-12-29
-> **当前版本**：v0.2.1（已交付）
+> **更新时间**：2026-12-30
+> **当前版本**：v0.2.2（开发中 / M1–M4 验收）
 
 ---
 
@@ -32,6 +32,7 @@
 | **v0.1.7** | 全入口输入守卫、博主专栏快车道与 x-web 兼容加固 | ✅ 已交付（本地 tag 就绪） | 博主追踪/X 列表单推 URL 0 秒拦截与引导、全网搜索单推按钮自适应、顶部 Masthead 居中防遮挡 Toast；博主追踪直连 `/articles` + 纯 HTTP SSR 1 秒快车道；全网搜索空结果早停；Electron CLI 多窗口防退出与 WebRTC STUN 消音；适配 X `x-web` `kind:0` SSR 改版与列表 `members_context` 人数/真实账号同步 | [`release-v0.1.7.md`](../archive/v0.1.7/release-v0.1.7.md) |
 | **v0.2.0** | CLI 单层动词架构重构与统一 JSON 契约 | ✅ 已交付（已发布 tag） | 废弃旧版 41 个扁平 flag 与趋势/早报 CLI 入口；重构为 8 个单层动词（`auth`/`fetch`/`view`/`download`/`export`/`list`/`bookmark`/`delete`）；统一 `{ ok, data }`/`{ ok, error }` JSON 信封；修正 `-o` 路径判定；打通 `download` 与双模式 `export` | [`release-v0.2.0.md`](../archive/v0.2.0/release-v0.2.0.md) |
 | **v0.2.1** | 紧急适配 X `x-web` `data-graphql-request-stream` SSR 改版 | ✅ 已交付（已发布 tag） | `extractSsrPayloadsFromHtml` 新增纯 JSON `<script data-graphql-request-stream>` 解析通道（保留旧版 `$_TSR` 兜底），恢复单推、X Article 全文与博主/列表首屏 SSR 抓取 | [`release-v0.2.1.md`](../archive/v0.2.1/release-v0.2.1.md) |
+| **v0.2.2** | 架构治理、工程短板补齐、模块拆分与真实 Electron E2E | 🚧 M4 验收中 | 下线 AI 研报/全网热搜业务死代码（保留底层 LLM 驱动与设置页配置）；`view --json` 补齐 `stale`/`sync_error`；清除假断言并新增 Push/PR CI；拆分 `storage`/`parser`/`client` 消除导出重复；新增零 mock 真实 Electron 全栈 GUI E2E 并接入 `pnpm verify` | [`PRD-v0.2.2.md`](PRD-v0.2.2.md) |
 
 ---
 
@@ -49,16 +50,16 @@
 
 ---
 
-## 4. 当前质量基线（v0.2.1）
+## 4. 当前质量基线（v0.2.2）
 
 | 指标 | 数值 |
 | :--- | :--- |
-| 自动化测试 | 451 项单元 / 集成 / E2E（33 个测试文件），0 Failed |
-| 端到端流程 | 27 条 Playwright GUI 流程 + 10 条 v0.2.0 CLI E2E 流程 |
+| 自动化测试 | 457 项单元 / 集成 / E2E（36 个测试文件），0 Failed |
+| 端到端流程 | 5 条真实 Electron 全栈 E2E + 27 条 Renderer UI 契约 E2E + 10 条 v0.2.0 CLI E2E |
 | 静态类型 | 0 Error |
 | 代码规范 | ESLint 0 Error |
 | 生产构建 | 0 Error / 0 Warning |
-| 交付门禁 | `pnpm verify` 单条命令（含打包产物 4/4 Smoke） |
+| 交付门禁 | `pnpm verify` 单条命令（含真实 Electron E2E + 打包产物 4/4 Smoke） |
 | 主组件规模 | `StudioView` 196 行（纯布局容器） |
 
 ---
