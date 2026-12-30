@@ -431,3 +431,21 @@ export function isAllSelected(visibleIds: string[], checkedIds: Set<string>): bo
   if (visibleIds.length === 0) return false;
   return visibleIds.every((id) => checkedIds.has(id));
 }
+
+export interface StudioOverlaySetters {
+  setDeleteConfirmOpen: (open: boolean) => void;
+  setBatchDeleteConfirmOpen: (open: boolean) => void;
+  setBatchExportDialogOpen: (open: boolean) => void;
+  setPreviewImage: (url: string | null) => void;
+}
+
+/**
+ * 切换数据源时统一关闭所有悬空浮层（单删/批删/批量导出弹窗与图片灯箱），
+ * 防止旧确认弹窗跨越数据源作用于新列表中的推文。
+ */
+export function resetStudioOverlays(setters: StudioOverlaySetters): void {
+  setters.setDeleteConfirmOpen(false);
+  setters.setBatchDeleteConfirmOpen(false);
+  setters.setBatchExportDialogOpen(false);
+  setters.setPreviewImage(null);
+}

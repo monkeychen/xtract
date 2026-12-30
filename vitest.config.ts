@@ -4,11 +4,11 @@ import path from 'node:path';
 export default defineConfig({
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, 'src'),
+      '@': path.resolve(import.meta.dirname, 'src'),
     },
   },
   test: {
-    root: path.resolve(__dirname),
+    root: path.resolve(import.meta.dirname),
     include: ['tests/**/*.test.ts'],
     // E2E（真实 Vite+Chrome+代理环境）只在本地跑；CI 是纯单元/集成门禁
     exclude: process.env.CI ? ['tests/gui-workbench.e2e.test.ts'] : [],

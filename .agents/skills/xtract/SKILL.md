@@ -73,7 +73,7 @@ xt() {
 
 | 任务场景 | 推荐命令 | 说明 |
 | :--- | :--- | :--- |
-| **查看并默认保存单篇** | `xt view <id\|url> [--videos] [--replies] --json` | 自动补抓全文并落盘（默认下图片，视频/回复默认不下载） |
+| **查看并默认保存单篇** | `xt view <id\|url> [--videos] [--replies] --json` | 自动补抓全文并落盘（默认下图片，视频/回复默认不下载）；若在线补抓失败降级返回本地旧缓存，`data.stale` 为 `true` 且 `data.sync_error` 附带失败原因 |
 | **指定保存位置** | `xt view <id\|url> -o <file.md\|dir> --json` | `.md` 结尾写文件且媒体落同级 `images/`/`videos/`；其余一律视为目录 |
 | **仅查看不落盘** | `xt view <id\|url> --no-save --json` | `data.saved_path` 为 `null` |
 | **静默批量下载** | `xt download <id1> <url2> [-o <dir>] [--videos] [--replies] --json` | 不打印正文，逐条补抓落盘与容错 |

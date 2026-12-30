@@ -121,7 +121,7 @@ xtract view 2134778081307173318 --no-save --json
 - `--no-save`：仅查看不落盘
 - `--videos` / `--no-videos`：是否流式下载视频（默认不下载）
 - `--replies` / `--no-replies`：是否抓取并合并作者追评串（默认不抓取）
-- `--json` 返回 `data`：`{ "tweet", "saved_path", "downloaded_images", "downloaded_videos" }`
+- `--json` 返回 `data`：`{ "tweet", "saved_path", "downloaded_images", "downloaded_videos", "stale", "sync_error" }`（正常时 `stale: false, sync_error: null`；若本地已有旧缓存但在线补抓失败并降级返回旧内容，则 `stale: true` 且 `sync_error` 为可读错误原因）
 
 ---
 

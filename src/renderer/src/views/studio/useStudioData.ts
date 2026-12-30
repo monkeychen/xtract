@@ -9,6 +9,7 @@ import {
   isAllSelected,
   normalizeUserHandleInput,
   reduceStreamEvent,
+  resetStudioOverlays,
   validateCrawlTarget,
   validateListTarget,
   type CrawlProgress,
@@ -393,10 +394,12 @@ export function useStudioData({
     setCheckedIds(new Set());
     // 切源会换掉 selectedTweet，必须一并关掉悬空浮层：
     // 否则删除确认弹窗仍开着，它确认时作用于的已是新数据源的推文。
-    setDeleteConfirmOpen(false);
-    setBatchDeleteConfirmOpen(false);
-    setBatchExportDialogOpen(false);
-    setPreviewImage(null);
+    resetStudioOverlays({
+      setDeleteConfirmOpen,
+      setBatchDeleteConfirmOpen,
+      setBatchExportDialogOpen,
+      setPreviewImage,
+    });
     if (newSource === 'user') {
       loadLocalTweets(50, 'user', false, undefined, userHandle, undefined, effectiveSort);
     } else if (newSource === 'search') {

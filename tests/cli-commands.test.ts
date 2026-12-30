@@ -236,6 +236,8 @@ describe('v0.2.0 CLI 8 命令单元测试 (executeCli)', () => {
     expect(body1.ok).toBe(true);
     expect(body1.data.saved_path).toContain('index.md');
     expect(body1.data.downloaded_images).toBe(2);
+    expect(body1.data.stale).toBe(false);
+    expect(body1.data.sync_error).toBeNull();
 
     // 显式 --no-save
     const ctx2 = createMockDeps();
@@ -259,6 +261,59 @@ describe('v0.2.0 CLI 8 命令单元测试 (executeCli)', () => {
         fetchAuthorReplies: true,
       })
     );
+  });
+
+  it('AC24.1: view 在线补抓覆盖 4 种路径（无需补抓 / 补抓成功 / 降级返回旧缓存显式 stale+sync_error / 本地缺失彻底失败）', async () => {
+    // 1. 本地已有不完整专栏预览，在线补抓成功 -> stale: false, sync_error: null
+    const ctxSuccess = createMockDeps();
+    const previewTweet = {
+      tweet_id: '2136794692255703393',
+      author_name: 'Alice',
+      author_username: 'alice',
+      text: 'Short preview https://x.com/i/article/123',
+      is_article: true,
+      created_at: '2026-12-28T00:00:00.000Z',
+      like_count: 100,
+      retweet_count: 20,
+    };
+    const fullTweet = { ...previewTweet, text: '# Full Article\n' + 'A'.repeat(600) };
+    ctxSuccess.storage.getTweetById
+      .mockReturnValueOnce(previewTweet)
+      .mockReturnValueOnce(fullTweet);
+    expect(await executeCli(['view', '2136794692255703393', '--no-save', '--json'], ctxSuccess.deps)).toBe(0);
+    const bodySuccess = JSON.parse(ctxSuccess.getStdout());
+    expect(bodySuccess.ok).toBe(true);
+    expect(bodySuccess.data.stale).toBe(false);
+    expect(bodySuccess.data.sync_error).toBeNull();
+    expect(bodySuccess.data.tweet.text).toContain('# Full Article');
+
+    // 2. 本地已有不完整预览，在线补抓失败 -> 降级返回旧缓存，但显式标明 stale: true + sync_error
+    const ctxStaleJson = createMockDeps();
+    ctxStaleJson.storage.getTweetById.mockReturnValue(previewTweet);
+    ctxStaleJson.pipeline.fetchTweetAndStore.mockRejectedValueOnce(new Error('HTTP 429 rate limited'));
+    expect(await executeCli(['view', '2136794692255703393', '--no-save', '--json'], ctxStaleJson.deps)).toBe(0);
+    const bodyStale = JSON.parse(ctxStaleJson.getStdout());
+    expect(bodyStale.ok).toBe(true);
+    expect(bodyStale.data.stale).toBe(true);
+    expect(bodyStale.data.sync_error).toContain('HTTP 429 rate limited');
+    expect(ctxStaleJson.getStderr()).toContain('HTTP 429 rate limited');
+
+    // 3. 文本模式降级 -> stderr 明确提示当前展示为本地缓存
+    const ctxStaleText = createMockDeps();
+    ctxStaleText.storage.getTweetById.mockReturnValue(previewTweet);
+    ctxStaleText.pipeline.fetchTweetAndStore.mockRejectedValueOnce(new Error('network timeout'));
+    expect(await executeCli(['view', '2136794692255703393', '--no-save'], ctxStaleText.deps)).toBe(0);
+    expect(ctxStaleText.getStderr()).toContain('本地缓存');
+    expect(ctxStaleText.getStderr()).toContain('network timeout');
+
+    // 4. 本地无记录且在线抓取失败 -> exit 1 + ok: false
+    const ctxMissFail = createMockDeps();
+    ctxMissFail.storage.getTweetById.mockReturnValue(null);
+    ctxMissFail.pipeline.fetchTweetAndStore.mockRejectedValueOnce(new Error('404 Not Found'));
+    expect(await executeCli(['view', '2136794692255703393', '--no-save', '--json'], ctxMissFail.deps)).toBe(1);
+    const bodyFail = JSON.parse(ctxMissFail.getStdout());
+    expect(bodyFail.ok).toBe(false);
+    expect(bodyFail.error).toContain('404 Not Found');
   });
 
   it('AC19.1: download 支持批量 ID/URL 与 -o 目录，拒绝多篇传 .md 文件，全败 exit 1', async () => {

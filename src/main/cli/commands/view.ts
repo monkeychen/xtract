@@ -42,6 +42,8 @@ export function registerViewCommand(program: Command, deps: CliDependencies): vo
     const isIncomplete = tweet ? isTweetContentIncomplete(tweet) : true;
     const threadTweets = tweet ? storage.getThreadTweets(tweetId) : [];
     const missingReplies = fetchAuthorReplies && threadTweets.length <= 1;
+    let stale = false;
+    let syncError: string | null = null;
 
     if (!tweet || isIncomplete || missingReplies) {
       const msg = !tweet
@@ -62,8 +64,11 @@ export function registerViewCommand(program: Command, deps: CliDependencies): vo
         });
         tweet = storage.getTweetById(tweetId);
       } catch (err: any) {
-        deps.writeStderr(`❌ 抓取推文失败: ${err?.message || err}\n`);
+        const errMsg = err?.message || String(err);
+        deps.writeStderr(`❌ 抓取推文失败: ${errMsg}\n`);
         if (!tweet) throw err;
+        stale = true;
+        syncError = errMsg;
       }
     }
 
@@ -103,10 +108,15 @@ export function registerViewCommand(program: Command, deps: CliDependencies): vo
         saved_path: savedPath,
         downloaded_images: downloadedImages,
         downloaded_videos: downloadedVideos,
+        stale,
+        sync_error: syncError,
       });
       return;
     }
 
+    if (stale && syncError) {
+      deps.writeStderr(`⚠️ 当前展示的是本地缓存内容（在线补抓失败：${syncError}）\n`);
+    }
     deps.writeStdout(formatTweetDetail(tweet));
     if (savedPath) {
       deps.writeStdout(`🎉 推文已保存至本地: ${savedPath}\n`);
