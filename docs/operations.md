@@ -146,21 +146,30 @@ xtract/
 
 ## 10. 发版流程 (Release Process)
 
-v0.1.0 起为双平台发布（macOS arm64 DMG + Windows x64 NSIS），由 GitHub Actions 矩阵构建。
+本仓库已关闭 GitHub Actions 远程 CI/CD，统一采用**本地门禁验收 → 本地双平台构建 → 本地 `gh release` 发版**流程。
 
 ### 标准流程
 
-1. **确认门禁本地全绿**：`pnpm verify`（五道门禁，含打包 smoke）；
-2. **提交并推送 main**；
-3. **打 tag 并推送**：`git tag v0.1.0 && git push origin v0.1.0`；
-4. **CI 自动执行**（`.github/workflows/release.yml`）：
-   - `macos-latest` 与 `windows-latest` 两个 job 各自跑：全量测试 → tsc → build → electron-builder → 打包 smoke；
-   - 两平台全绿后 `release` job 自动创建 GitHub Release，挂载 `*.dmg` 与 `*.exe`；
-5. **人工验收**（CI 覆盖不到的部分）：
+1. **确认六道门禁本地全绿**：`pnpm verify`（含 `lint`、`test`、`tsc --noEmit`、`build`、真实 Electron E2E `test:electron` 与打包 `smoke`）；
+2. **本地双平台构建**：执行 `pnpm package:all`，在 `release/` 产出：
+   - macOS (Apple Silicon)：`release/Xtract-<版本>-arm64.dmg`
+   - Windows (x64)：`release/Xtract-Setup-<版本>.exe`
+3. **验证本地打包产物**：执行 `pnpm smoke` 确认 `release/mac-arm64/Xtract.app` 打包态 4/4 通过；
+4. **打 tag 并通过 GitHub CLI 本地发版**：
+   ```bash
+   git tag v<版本>
+   git push origin main v<版本>
+   gh release create v<版本> \
+     release/Xtract-<版本>-arm64.dmg \
+     release/Xtract-Setup-<版本>.exe \
+     --title "v<版本>" \
+     --notes-file docs/archive/v<版本>/release-v<版本>.md
+   ```
+5. **人工验收**：
    - macOS：安装 DMG → 设置页「从 Chrome 读取登录态」→「创建命令行快捷方式」→ 新终端执行 `xtract list`；
    - Windows：安装 Setup → 设置页「手动填入 Cookie」→「创建命令行快捷方式」→ 新开 PowerShell 执行 `xtract list`（验证 shim 与用户 PATH 注册表生效）。
 
-### 本地打包（不发版也可出安装包）
+### 本地打包命令
 
 | 命令 | 产物 |
 | :--- | :--- |
@@ -173,17 +182,12 @@ v0.1.0 起为双平台发布（macOS arm64 DMG + Windows x64 NSIS），由 GitHu
 - 所有打包命令均会自动前置执行 `pnpm package:clean`（[scripts/clean-release.ts](../scripts/clean-release.ts)）清空旧的 `release/` 产物，防止历史版本 DMG/EXE 堆积占用磁盘空间；
 - `package:mac` / `package:win` / `package:all` 会自动先执行 `pnpm build`（vite 产物 + Electron 主进程/预加载编译）再调用 electron-builder；
 - 平台与架构以 `electron-builder.yml` 的 target 配置为准（mac=arm64 DMG、win=x64 NSIS），**组合命令不要再传 `--x64/--arm64`**——CLI 的 arch 参数与 yml 配置是「并集」而非覆盖，同传会打出多余的 x64 DMG 与无 SQLite prebuild 的 win32-arm64 目标；
-- 本地打出的 Windows exe 与 CI 产物同规格，但**无法在 macOS 上运行验证**——运行时验证以 CI 的打包 smoke 与真机人工验收为准；
-- 产物仅供自用/测试；对外分发一律走 tag 触发的 CI Release（保证与 smoke 门禁绑定）。
+- 本地打出的 Windows exe 与双平台打包规格一致，在 macOS 上完成构建后由 Windows 真机做人工安装验收。
 
 ### 关键配置备忘
 
-- **双平台产物同源于 `win-unpacked/` 与 `mac-arm64/Xtract.app/`**，打包 smoke 对这两个目录的可执行文件做真实启动验证；
+- **双平台产物同源于 `win-unpacked/` 与 `mac-arm64/Xtract.app/`**，打包 smoke 对本机目录的可执行文件做真实启动验证；
 - **`npmRebuild` 必须为 `false`**：better-sqlite3 v13 自带全平台 prebuilds，开启会触发 node-gyp 交叉编译并失败；
 - **Windows 产物必须显式 `--x64`**：mac 上 cross-build 默认取宿主架构 arm64，而 prebuilds 没有 win32-arm64；
 - **macOS 图标用 `.icns`、Windows 由 `build/icon.png`（≥256px）自动转换 `.ico`**；
 - 未代码签名：mac Gatekeeper「右键 → 打开」，Windows SmartScreen「更多信息 → 仍要运行」，安装文档需说明。
-
-### 发版前演练
-
-不推 tag 也可验证流水线：GitHub → Actions → Release → Run workflow（`workflow_dispatch`），两平台构建与 smoke 全绿后再打正式 tag。
