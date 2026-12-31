@@ -346,6 +346,17 @@ flowchart TD
 - **验证**：`Hamburgerai/2137751711074943433`（7,707 字、5 图）与 `Khazix0918/2137783884465201645`（10,932 字、14 图、11 段内嵌视频）均恢复为约 1 秒纯 HTTP SSR 直取，发布热修复 `v0.2.1`。
 - **教训**：遇到抓取故障先用 `git diff` 排除自身重构回归、再用探针看原始响应字节；解析 SSR HTML 时不要对单一脚本载体（如 `$_TSR`）或字面量特征（如 `value:`）做前置死短路，应按标签语义独立分通道解析并保留向后兜底。
 
+### 坑 28：X `x-web` 单推 SSR 双分片中精简 `media_entities2` 覆写完整 `video_info`，导致单推视频全部丢失
+- **现象**：2027-01-01 粘贴单推链接 `https://x.com/guanmo_ai/status/2138279187903291685`（短推视频）时，只抓到了 `video_poster` 缩略图，`video_url` 为 `null`，无法播放与下载；而另一条走「X 列表」时间线抓到的视频长推 `2138669509494141080` 却完全正常。
+- **根因**：
+  1. 探针对比发现：两条推文走的是不同通道——列表时间线（`parseTimelineInstructions`）下发单个完整节点，不经过 `mergeRawTweetPayload`；而单推纯 HTTP SSR 会在同一页面内对同一 `rest_id` 下发两段 `tweet_result_by_rest_id`——Payload 2 含完整 `media_entities2[0].video_info.variants`，Payload 3 为精简元数据分片（同样是长度为 1 的 `media_entities2`，但剥离了 `video_info`、`id_str`、`expanded_url`）。
+  2. `mergeRawTweetPayload` 此前用 `b.media_entities2.length > 0 ? b.media_entities2 : a.media_entities2` 整数组覆盖，直接把 Payload 2 的 `video_info` 抹成了 `undefined`；反向拿第二条长推走单推 SSR 也复现了完全相同的丢视频问题。
+  3. 同时，`isTweetContentIncomplete` 未检测「有视频封面无视频直链」的残缺状态，导致受损缓存无法自动补抓；`x-web` 媒体实体去掉 `url` 仅留 `indices` 也导致正文末尾残留媒体 `t.co` 短链。
+- **解决**：
+  1. 在 [`src/main/client/parser-ssr.ts`](../src/main/client/parser-ssr.ts) 实现实体级字段合并 `mergeMediaEntities` 与 `mergeUrlEntities`，按 `id_str` → `media_url_https` → 下标对齐合并，保护 `video_info.variants` 及扩展字段不被精简分片抹除；
+  2. 在 [`src/main/client/parser-tweet.ts`](../src/main/client/parser-tweet.ts) 扩展 `formatTweetTextWithMarkdownUrls` 按原始文本 Unicode 码点 `indices` 安全剥离媒体 `t.co` 短链，并在 `isTweetContentIncomplete` 增加残缺视频判定以触发按需自愈。
+- **教训**：合并来自同一 SSR 页面的多段局部 GraphQL 载荷时，绝不能以「非空数组即覆盖」处理实体列表（即使两段数组长度完全相同，信息密度也可能天差地别），必须按实体主键做字段级富化合并。
+
 ---
 
 ## 五、交互设计与 Vibe Coding 哲学反思

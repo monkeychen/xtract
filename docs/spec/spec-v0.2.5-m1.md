@@ -113,4 +113,30 @@ status: approved
 | :--- | :--- | :--- | :--- | :---: |
 | **T1** | TDD 实现 `mergeRawTweetPayload` 实体级媒体/外链合并，补齐 `tests/xweb-timeline.test.ts` 双分片与反向合并回归测试 | AC31.1, AC31.2, AC31.3 | - | ✅ 已完成（`vitest tests/xweb-timeline.test.ts` 15/15 + `lint` 0 error + `tsc` 0 error） |
 | **T2** | TDD 实现 `formatTweetTextWithMarkdownUrls` 的 `indices` 媒体短链剥离与 `isTweetContentIncomplete` 残缺视频判定，并验证 `saveTweets` 覆写自愈 | AC31.4, AC32.1, AC32.2, AC32.3 | T1 | ✅ 已完成（`vitest xweb-timeline + storage` 39/39 + `lint` 0 error + `tsc` 0 error） |
-| **T3** | 版本号升至 `0.2.5`，真机实测两条目标推文的解析与 `--videos` 下载，跑通 `pnpm verify` 六道门禁，记录踩坑日志与验收记录 | AC33.1, AC33.2, AC33.3 | T2 | ⏳ 待开始 |
+| **T3** | 版本号升至 `0.2.5`，真机实测两条目标推文的解析与 `--videos` 下载，跑通 `pnpm verify` 六道门禁，记录踩坑日志与验收记录 | AC33.1, AC33.2, AC33.3 | T2 | ✅ 已完成（真机两条视频落盘 1.6 MB & 170 MB + `pnpm verify` 六道门禁 100% 通过） |
+
+---
+
+## 7. 验收记录（2027-01-01）
+
+### 7.1 真实线上视频推文实测
+- **`https://x.com/guanmo_ai/status/2138279187903291685?2N=cUAVoZZTYijWCYQk298&s=19`**（短推视频 + 历史受损记录自愈）：
+  - `view --videos --json` 自动检测到本地受损缓存（有 `video_poster` 无 `video_url`），触发纯 HTTP SSR 重拉并覆写 SQLite；
+  - `text` 自动剥离末尾媒体短链恢复为 `"好创意"`，解析出 720×1280 MP4 直链并流式下载落盘（`1.6 MB`）；
+  - 纯内存 `fetchTweetThreadViaHttpSsr` 同样直出干净正文与完整 `video_url`。
+- **`https://x.com/qihang_zeng6688/status/2138669509494141080`**（长推 Note Tweet 视频）：
+  - 纯内存 `fetchTweetThreadViaHttpSsr` 走单推 SSR 通道成功解析出 1920×1080 MP4 直链（`video_url` 不再被 Payload 3 覆盖）；
+  - `view --videos --json` 流式下载落盘 `170 MB` 1080p MP4。
+
+### 7.2 全量六道质量门禁（`pnpm verify` @ `0.2.5`）
+| 门禁 | 命令 | 结果 |
+| :--- | :--- | :--- |
+| 1. 代码风格 | `pnpm lint` | ✅ 0 Error（15 存量 warning） |
+| 2. 单元/集成/CLI & UI 契约 E2E | `pnpm test` | ✅ **36/36 文件、469/469 用例通过（100%）** |
+| 3. 静态类型 | `tsc --noEmit` | ✅ 0 Error |
+| 4. 生产构建 | `pnpm build` | ✅ 0 Error |
+| 5. 真实 Electron 全栈 E2E | `pnpm test:electron` | ✅ **1/1 文件、5/5 真实跨进程流程通过（3.06s）** |
+| 6. 打包产物 Smoke | `pnpm package:dir && pnpm smoke && pnpm package:clean` | ✅ **4/4 通过（`--version` = `0.2.5`，自动清理 351.3 MB 临时产物）** |
+
+**总计**：**37 个测试文件、474 项自动化用例 + 4 项打包 Smoke，100% 通过，0 Failed。**
+**遗留问题**：无新增缺陷（15 条 ESLint 存量 React Hook warning 与本版无关）。
