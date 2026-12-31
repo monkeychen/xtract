@@ -1,8 +1,8 @@
 # Xtract 产品需求与版本索引 (Product Hub)
 
 > **文档性质**：Xtract 版本化产品需求索引与进度大盘
-> **更新时间**：2026-12-30
-> **当前版本**：v0.2.2（已交付）
+> **更新时间**：2026-12-31
+> **当前版本**：v0.2.3（已交付）
 
 ---
 
@@ -32,7 +32,8 @@
 | **v0.1.7** | 全入口输入守卫、博主专栏快车道与 x-web 兼容加固 | ✅ 已交付（本地 tag 就绪） | 博主追踪/X 列表单推 URL 0 秒拦截与引导、全网搜索单推按钮自适应、顶部 Masthead 居中防遮挡 Toast；博主追踪直连 `/articles` + 纯 HTTP SSR 1 秒快车道；全网搜索空结果早停；Electron CLI 多窗口防退出与 WebRTC STUN 消音；适配 X `x-web` `kind:0` SSR 改版与列表 `members_context` 人数/真实账号同步 | [`release-v0.1.7.md`](../archive/v0.1.7/release-v0.1.7.md) |
 | **v0.2.0** | CLI 单层动词架构重构与统一 JSON 契约 | ✅ 已交付（已发布 tag） | 废弃旧版 41 个扁平 flag 与趋势/早报 CLI 入口；重构为 8 个单层动词（`auth`/`fetch`/`view`/`download`/`export`/`list`/`bookmark`/`delete`）；统一 `{ ok, data }`/`{ ok, error }` JSON 信封；修正 `-o` 路径判定；打通 `download` 与双模式 `export` | [`release-v0.2.0.md`](../archive/v0.2.0/release-v0.2.0.md) |
 | **v0.2.1** | 紧急适配 X `x-web` `data-graphql-request-stream` SSR 改版 | ✅ 已交付（已发布 tag） | `extractSsrPayloadsFromHtml` 新增纯 JSON `<script data-graphql-request-stream>` 解析通道（保留旧版 `$_TSR` 兜底），恢复单推、X Article 全文与博主/列表首屏 SSR 抓取 | [`release-v0.2.1.md`](../archive/v0.2.1/release-v0.2.1.md) |
-| **v0.2.2** | 架构治理、工程短板补齐、模块拆分与真实 Electron E2E | ✅ 已交付（本地 tag 就绪） | 下线 AI 研报/全网热搜业务死代码（保留底层 LLM 驱动与设置页配置）；`view --json` 补齐 `stale`/`sync_error`；清除假断言并新增 Push/PR CI；拆分 `storage`/`parser`/`client` 消除导出重复；新增零 mock 真实 Electron 全栈 GUI E2E 并接入 `pnpm verify` | [`release-v0.2.2.md`](../archive/v0.2.2/release-v0.2.2.md) |
+| **v0.2.2** | 架构治理、工程短板补齐、模块拆分与真实 Electron E2E | ✅ 已交付（已发布 tag） | 下线 AI 研报/全网热搜业务死代码（保留底层 LLM 驱动与设置页配置）；`view --json` 补齐 `stale`/`sync_error`；清除假断言并新增 Push/PR CI；拆分 `storage`/`parser`/`client` 消除导出重复；新增零 mock 真实 Electron 全栈 GUI E2E 并接入 `pnpm verify` | [`release-v0.2.2.md`](../archive/v0.2.2/release-v0.2.2.md) |
+| **v0.2.3** | 推文详情完整支持 CommonMark + GFM Markdown 渲染 | ✅ 已交付（本地 tag 就绪） | `TweetMarkdown` 升级为 `react-markdown` + `remark-gfm` + 轻量 `remarkSoftBreaks`，完整支持 GFM 表格、围栏代码块（含语言角标与一键复制）、多级嵌套列表、任务清单、H1–H6 与 `___` 分割线；放行 `xtract-media://` 本地媒体协议；通过静态组件表与 Context 保证重渲染不中断内嵌视频；清理 `renderInlineMarkdown` 死代码 | [`release-v0.2.3.md`](../archive/v0.2.3/release-v0.2.3.md) |
 
 ---
 
@@ -45,17 +46,18 @@
 | [`release-v0.2.0.md`](../archive/v0.2.0/release-v0.2.0.md) | 发版说明（归档） | v0.2.0 CLI 单层动词架构重构与统一 JSON 契约交付记录（含 PRD / Spec 整组归档） |
 | [`release-v0.2.1.md`](../archive/v0.2.1/release-v0.2.1.md) | 发版说明（归档） | v0.2.1 X `x-web` `data-graphql-request-stream` SSR 改版热修复记录 |
 | [`release-v0.2.2.md`](../archive/v0.2.2/release-v0.2.2.md) | 发版说明（归档） | v0.2.2 僵尸业务清理、工程短板补齐、模块拆分与真实 Electron E2E 交付记录（含 PRD / M1–M4 Spec 整组归档） |
+| [`release-v0.2.3.md`](../archive/v0.2.3/release-v0.2.3.md) | 发版说明（归档） | v0.2.3 推文详情完整 CommonMark + GFM Markdown 渲染升级交付记录（含 PRD / M1 Spec / Prototype 整组归档） |
 | [`roadmap-v0.2.0-legacy.md`](../archive/drafts/roadmap-v0.2.0-legacy.md) | 历史路线图（归档） | 原先留存的远期需求草稿，供后续版本规划参考 |
 
 系统设计与工程文档不在此目录，见 [`README.md`](file:///Users/chenzhian/workspace/ai/xtract/README.md) 的文档索引。
 
 ---
 
-## 4. 当前质量基线（v0.2.2）
+## 4. 当前质量基线（v0.2.3）
 
 | 指标 | 数值 |
 | :--- | :--- |
-| 自动化测试 | 457 项单元 / 集成 / E2E（36 个测试文件），0 Failed |
+| 自动化测试 | 463 项单元 / 集成 / E2E（36 个测试文件），0 Failed |
 | 端到端流程 | 5 条真实 Electron 全栈 E2E + 27 条 Renderer UI 契约 E2E + 10 条 v0.2.0 CLI E2E |
 | 静态类型 | 0 Error |
 | 代码规范 | ESLint 0 Error |

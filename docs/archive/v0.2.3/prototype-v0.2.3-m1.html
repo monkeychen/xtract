@@ -1,0 +1,366 @@
+<!-- doc: prototype | product: v0.2.3 | milestone: m1 | status: approved -->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Xtract v0.2.3 M1 原型 — 推文详情完整 Markdown 渲染</title>
+  <style>
+    :root {
+      --paper:        #faf7f0;
+      --paper-raised: #fffdf8;
+      --paper-sunken: #f3ede1;
+      --ink:          #211c15;
+      --ink-soft:     #6c6354;
+      --ink-faint:    #a59c89;
+      --cinnabar:     #b5462f;
+      --cinnabar-wash:#f6e7df;
+      --jade:         #3f6b51;
+      --jade-wash:    #e6efe7;
+      --accent:       #0284c7;
+      --line:         rgba(33, 28, 21, 0.10);
+      --line-strong:  rgba(33, 28, 21, 0.18);
+      --font-serif:   "Source Han Serif SC", "Noto Serif SC", "Songti SC", Georgia, serif;
+      --font-sans:    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+      --font-mono:    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --radius-md:    8px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--paper);
+      color: var(--ink);
+      line-height: 1.75;
+      padding: 32px 24px 64px;
+    }
+
+    .page { max-width: 820px; margin: 0 auto; }
+
+    .banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 16px;
+      padding-bottom: 14px;
+      margin-bottom: 28px;
+      border-bottom: 1px solid var(--line-strong);
+    }
+
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--cinnabar);
+    }
+
+    .banner h1 {
+      font-family: var(--font-serif);
+      font-size: 22px;
+      margin-top: 4px;
+    }
+
+    .controls { display: flex; gap: 8px; flex-shrink: 0; }
+
+    .toggle-btn {
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--line-strong);
+      background: var(--paper-raised);
+      color: var(--ink-soft);
+      cursor: pointer;
+    }
+
+    .toggle-btn.active {
+      background: var(--cinnabar-wash);
+      border-color: var(--cinnabar);
+      color: var(--cinnabar);
+      font-weight: 600;
+    }
+
+    .reader-frame {
+      background: var(--paper-raised);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 28px 32px;
+      box-shadow: 0 1px 2px rgba(33, 28, 21, 0.04), 0 8px 24px rgba(33, 28, 21, 0.06);
+      margin-inline: auto;
+      transition: max-width 0.2s ease;
+    }
+
+    .reader-frame.narrow {
+      max-width: 460px;
+      padding: 20px 18px;
+    }
+
+    h2 {
+      font-size: 18px;
+      font-weight: 600;
+      margin: 26px 0 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    h2:first-child { margin-top: 0; }
+    p { font-size: 15px; margin: 0 0 12px; }
+    .section-note { font-size: 12.5px; color: var(--ink-soft); margin: -4px 0 10px; }
+
+    /* ===== GFM 表格 ===== */
+    .tweet-markdown-table-wrapper {
+      overflow-x: auto;
+      max-width: 100%;
+      margin: 16px 0 20px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-md);
+      background: var(--paper-raised);
+    }
+    .tweet-markdown-table-wrapper:focus-visible { outline: 2px solid var(--cinnabar); outline-offset: 2px; }
+    .tweet-markdown-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 14px;
+      line-height: 1.65;
+    }
+    .tweet-markdown-table th, .tweet-markdown-table td {
+      padding: 10px 14px;
+      vertical-align: top;
+      min-width: 96px;
+      border-bottom: 1px solid var(--line);
+      border-right: 1px solid var(--line);
+    }
+    .tweet-markdown-table th:last-child, .tweet-markdown-table td:last-child { border-right: none; }
+    .tweet-markdown-table thead th {
+      background: var(--paper-sunken);
+      font-weight: 600;
+      border-bottom: 1px solid var(--line-strong);
+    }
+    .tweet-markdown-table tbody tr:last-child td { border-bottom: none; }
+    .tweet-markdown-table tbody tr:nth-child(even) td { background: rgba(33, 28, 21, 0.02); }
+    .tweet-markdown-table tbody tr:hover td { background: var(--cinnabar-wash); transition: background 0.12s ease; }
+
+    /* ===== 围栏代码块 ===== */
+    .tweet-markdown-code-block {
+      margin: 16px 0 20px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-md);
+      background: var(--paper-sunken);
+      overflow: hidden;
+    }
+    .tweet-markdown-code-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 12px;
+      border-bottom: 1px solid var(--line);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-soft);
+      background: rgba(33, 28, 21, 0.03);
+    }
+    .tweet-markdown-code-copy {
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      padding: 2px 9px;
+      border-radius: 5px;
+      border: 1px solid var(--line-strong);
+      background: var(--paper-raised);
+      color: var(--ink-soft);
+      cursor: pointer;
+    }
+    .tweet-markdown-code-copy:hover { border-color: var(--cinnabar); color: var(--cinnabar); }
+    .tweet-markdown-code-copy.copied {
+      border-color: var(--jade);
+      background: var(--jade-wash);
+      color: var(--jade);
+    }
+    .tweet-markdown-code-pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.65;
+      color: var(--ink);
+      white-space: pre;
+    }
+
+    /* ===== 嵌套列表与任务列表 ===== */
+    .tweet-markdown-list { margin: 10px 0 14px; padding-left: 22px; line-height: 1.75; }
+    .tweet-markdown-list .tweet-markdown-list { margin: 4px 0 4px; }
+    .tweet-markdown-list li { margin-bottom: 4px; }
+    .tweet-markdown-list li.task-list-item { list-style: none; margin-left: -18px; display: flex; align-items: baseline; gap: 8px; }
+    .tweet-markdown-list input[type="checkbox"] { accent-color: var(--cinnabar); }
+
+    code.inline {
+      font-family: var(--font-mono);
+      font-size: 0.9em;
+      padding: 1px 5px;
+      background: var(--paper-sunken);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      color: var(--cinnabar);
+    }
+
+    a.demo-link {
+      color: var(--accent);
+      text-decoration: none;
+      border-bottom: 1px solid var(--accent);
+      font-weight: 500;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="banner">
+      <div>
+        <div class="eyebrow">Xtract v0.2.3 · M1 Prototype</div>
+        <h1>推文详情完整 Markdown（CommonMark + GFM）渲染预览</h1>
+      </div>
+      <div class="controls">
+        <button class="toggle-btn active" id="btn-normal">常规阅读宽 (820px)</button>
+        <button class="toggle-btn" id="btn-narrow">窄栏滚动测试 (460px)</button>
+      </div>
+    </div>
+
+    <div class="reader-frame" id="reader">
+      <h2>1. GFM 表格（样例文章真实表格）</h2>
+      <div class="tweet-markdown-table-wrapper" role="region" aria-label="Markdown 表格" tabindex="0">
+        <table class="tweet-markdown-table">
+          <thead>
+            <tr>
+              <th scope="col" style="text-align:left">变现信号</th>
+              <th scope="col" style="text-align:left">公开核查方法（零成本肉眼可查）</th>
+              <th scope="col" style="text-align:left">商业特征</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>信号 1：持续开播 / 挂品成交</td>
+              <td>观察是否高频稳定开播、主页是否挂商品橱窗/小黄车、商品是否有真实持续销量</td>
+              <td>公开数据透明，转化链路短</td>
+            </tr>
+            <tr>
+              <td>信号 2：持续接商单广告</td>
+              <td>刷其近期视频，看底部文案或标签区是否频繁挂载特定品牌话题标签（大概率为商单）</td>
+              <td>内容垂直度高，品牌方持续复投</td>
+            </tr>
+            <tr>
+              <td>信号 3：建社群 / 公域转私域</td>
+              <td>观察主页简介、置顶评论或粉丝群入口，是否将公域流量引导至私域或社群完成后端销售</td>
+              <td>相对隐蔽，但往往客单价更高、更适合个人</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>2. 围栏代码块（样例文章 Prompt + 语言角标 &amp; 一键复制）</h2>
+      <div class="tweet-markdown-code-block">
+        <div class="tweet-markdown-code-header">
+          <span>text</span>
+          <button class="tweet-markdown-code-copy" data-copy="prompt">复制</button>
+        </div>
+        <pre class="tweet-markdown-code-pre"><code id="prompt">text角色：你是一位极其严谨的商业产品经理与用户需求分析师。
+输入：我将上传近期积累的 [N] 份 1 对 1 客户咨询文字记录/报告。
+请严格基于文档原文（禁止编造），完成以下 4 项分析：
+1. 【高频问题排行榜】：提取所有客户主动提出的核心问题，将语义相近的问题合并归类，按「被提问频次从高到低」输出 Top 10 排行榜（注明出现次数与占比）。
+2. 【付费痛点原话库】：为排名前 3 的问题，各摘录 5 句客户原汁原味的焦虑/渴望原话（用于后续产品文案与视频选题）。
+3. 【伪需求预警】：指出我原本预设想做、但实际上客户极少提及（频次垫底）的话题。
+4. 【1vN 标准化产品大纲建议】：围绕 Top 3 高频真实痛点，设计一套只需制作一次、可帮助客户从 0 到 1 解决核心问题的标准化课程/产品模块大纲（5–7 个核心模块）。</code></pre>
+      </div>
+
+      <div class="tweet-markdown-code-block">
+        <div class="tweet-markdown-code-header">
+          <span>bash</span>
+          <button class="tweet-markdown-code-copy" data-copy="cmd">复制</button>
+        </div>
+        <pre class="tweet-markdown-code-pre"><code id="cmd">pnpm dev:cli -- view https://x.com/EeAkkzdtv/status/2133765101400601028 --no-save --json</code></pre>
+      </div>
+
+      <h2>3. 嵌套列表与任务清单</h2>
+      <ul class="tweet-markdown-list">
+        <li>定价策略（阶梯设计）
+          <ul class="tweet-markdown-list">
+            <li>冷启动体验价：¥XX（哪怕初期定价 9.9 元 / 99 元也完全可以）</li>
+            <li>正式标准价：¥XXX / 60 分钟</li>
+          </ul>
+        </li>
+        <li>交付流程
+          <ul class="tweet-markdown-list">
+            <li>付款预约 → 提前填写 3 个背景问题 → 1 小时电话 / 视频深度诊断</li>
+            <li>聚焦解决 1 个核心卡点 → 会后交付 1 份文字总结清单 → 服务结束</li>
+          </ul>
+        </li>
+      </ul>
+
+      <ul class="tweet-markdown-list">
+        <li class="task-list-item"><input type="checkbox" checked disabled /> 完成 6 维像素级拆解表</li>
+        <li class="task-list-item"><input type="checkbox" disabled /> 规划第一条「十倍时间压强」精品视频</li>
+      </ul>
+
+      <h2>4. 表格对齐、行内富文本与边界</h2>
+      <p class="section-note">覆盖 <code class="inline">:---</code> / <code class="inline">:---:</code> / <code class="inline">---:</code>、行内富文本、<code class="inline">\|</code> 转义与空单元格。</p>
+      <div class="tweet-markdown-table-wrapper" role="region" aria-label="Markdown 表格" tabindex="0">
+        <table class="tweet-markdown-table">
+          <thead>
+            <tr>
+              <th scope="col" style="text-align:left">左对齐字段</th>
+              <th scope="col" style="text-align:center">状态（居中）</th>
+              <th scope="col" style="text-align:right">曝光（右对齐）</th>
+              <th scope="col" style="text-align:left">说明 / 转义</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="text-align:left"><strong>SOP 全教程</strong></td>
+              <td style="text-align:center"><code class="inline">已归档</code></td>
+              <td style="text-align:right">133,743</td>
+              <td style="text-align:left">参考 <a class="demo-link" href="https://x.com/EeAkkzdtv/status/2133765101400601028" onclick="return false">原文 ↗</a>，含 A | B</td>
+            </tr>
+            <tr>
+              <td style="text-align:left">普通行（空值）</td>
+              <td style="text-align:center"></td>
+              <td style="text-align:right">1,333</td>
+              <td style="text-align:left">行内代码 <code class="inline">a | b</code> 不拆列</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>非表格边界：这是普通句子 | 没有分隔行，不会误判为表格。</p>
+    </div>
+  </div>
+
+  <script>
+    const reader = document.getElementById('reader');
+    const btnNormal = document.getElementById('btn-normal');
+    const btnNarrow = document.getElementById('btn-narrow');
+    btnNormal.addEventListener('click', () => {
+      reader.classList.remove('narrow');
+      btnNormal.classList.add('active');
+      btnNarrow.classList.remove('active');
+    });
+    btnNarrow.addEventListener('click', () => {
+      reader.classList.add('narrow');
+      btnNarrow.classList.add('active');
+      btnNormal.classList.remove('active');
+    });
+
+    document.querySelectorAll('.tweet-markdown-code-copy').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const el = document.getElementById(btn.getAttribute('data-copy'));
+        if (!el) return;
+        try { await navigator.clipboard.writeText(el.textContent || ''); } catch {}
+        btn.textContent = '已复制';
+        btn.classList.add('copied');
+        setTimeout(() => {
+          btn.textContent = '复制';
+          btn.classList.remove('copied');
+        }, 1500);
+      });
+    });
+  </script>
+</body>
+</html>

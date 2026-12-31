@@ -26,7 +26,21 @@ describe('Real Electron Full-Stack GUI E2E (Zero xtractAPI Mock)', () => {
     '# Deep Dive into Local-First Knowledge Architecture\n\n' +
     'Building resilient offline archives with SQLite and self-contained Markdown Page Bundles ensures permanent ownership of curated insights. '.repeat(
       6
-    );
+    ) +
+    '\n\n' +
+    '| 模块 | 职责 | 状态 |\n' +
+    '| :--- | :---: | ---: |\n' +
+    '| **SQLite** | 索引去重 | `已就绪` |\n' +
+    '| Bundle | 离线归档 | 100% |\n\n' +
+    '```bash\n' +
+    '# verify local archive\n' +
+    '1. pnpm dev:cli -- list -n 10 --json\n' +
+    '```\n\n' +
+    '- 存储层\n' +
+    '  - 本地数据库\n' +
+    '  - 静态资源目录\n\n' +
+    '- [x] 支持 GFM 表格\n' +
+    '- [ ] 后续支持语法高亮\n';
   const ARTICLE_BODY_B =
     '# Practical Agent CLI Contract Design\n\n' +
     'Single-layer verb commands paired with uniform JSON envelopes eliminate ambiguity for downstream automation pipelines and human operators alike. '.repeat(
@@ -298,6 +312,24 @@ describe('Real Electron Full-Stack GUI E2E (Zero xtractAPI Mock)', () => {
     await page.waitForFunction(() =>
       document.querySelector('#tweet-detail-text')?.textContent?.includes('Local-First Knowledge Architecture')
     );
+
+    // 校验完整 CommonMark + GFM 渲染：表格 / 围栏代码块 / 嵌套列表 / 任务清单
+    const detail = page.locator('#tweet-detail-text');
+    await expect(detail.locator('.tweet-markdown-table-wrapper[role="region"] table.tweet-markdown-table').count()).resolves.toBe(1);
+    await expect(detail.locator('table.tweet-markdown-table thead th[scope="col"]').count()).resolves.toBe(3);
+    await expect(detail.locator('table.tweet-markdown-table tbody tr').count()).resolves.toBe(2);
+    await expect(detail.textContent()).resolves.not.toContain('| :--- |');
+
+    await expect(detail.locator('.tweet-markdown-code-block pre code').count()).resolves.toBe(1);
+    await expect(detail.locator('.tweet-markdown-code-lang').textContent()).resolves.toBe('bash');
+    await expect(detail.locator('.tweet-markdown-code-copy').textContent()).resolves.toBe('复制');
+    await expect(detail.locator('.tweet-markdown-code-block pre code').textContent()).resolves.toContain(
+      '1. pnpm dev:cli -- list -n 10 --json'
+    );
+    await expect(detail.locator('.tweet-markdown-code-block ol').count()).resolves.toBe(0);
+
+    await expect(detail.locator('ul.tweet-markdown-list ul.tweet-markdown-list').count()).resolves.toBe(1);
+    await expect(detail.locator('li.task-list-item input[type="checkbox"]').count()).resolves.toBe(2);
 
     // 点击详情页「☆ 收藏」按钮
     await page.click('#btn-toggle-bookmark');

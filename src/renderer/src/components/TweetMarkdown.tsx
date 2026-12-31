@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 export interface TweetMarkdownProps {
   content: string;
@@ -10,399 +12,686 @@ export interface TweetMarkdownProps {
   style?: React.CSSProperties;
 }
 
-const STANDALONE_VIDEO_LINE_REGEX =
-  /^🎬\s*\[(?:视频|本地视频)\]\((https?:\/\/[^\s)"]+)(?:\s+"poster=(https?:\/\/[^\s"]+)")?\)$/;
+interface TweetMarkdownContextValue {
+  urls?: string[];
+  onOpenUrl?: (url: string) => void;
+  onPreviewImage?: (imgUrl: string) => void;
+  renderVideo?: (videoUrl: string, posterUrl?: string) => React.ReactNode;
+}
+
+const TweetMarkdownContext = createContext<TweetMarkdownContextValue>({});
+
+const SECTION_HEADING_REGEX = /^[一二三四五六七八九十]+[、.．]\s*.+$/;
+const SECTION_HEADING_MAX_LENGTH = 40;
+const SUMMARY_CARD_KEYWORD_REGEX = /(?:核心摘要|提要|Executive Summary)/;
+const SAFE_MEDIA_URL_REGEX = /^(?:https?|xtract-media):\/\//;
+const POSTER_TITLE_REGEX = /^poster=((?:https?|xtract-media):\/\/[^\s"]+)$/;
+const FENCE_OPEN_REGEX = /^\s*(`{3,}|~{3,})/;
+const SUMMARY_HEADER_LINE_REGEX = /^>\s*\*{0,2}(?:核心摘要|提要|Executive Summary)[^\n]*$/;
+
+interface MdastNode {
+  type: string;
+  value?: string;
+  children?: MdastNode[];
+}
 
 /**
- * 解析行内 Markdown 元素：加粗、斜体、代码、删除线、Markdown 链接、Markdown 图片与原生 URL
+ * 将普通段落/引用内的单回车软换行转换为 <br />，保留 X 短推文的分行排版习惯；
+ * 不触碰代码块（code）与行内代码（inlineCode）。
  */
-export function renderInlineMarkdown(
-  text: string,
-  urls?: string[],
-  onOpenUrl?: (url: string) => void,
-  onPreviewImage?: (imgUrl: string) => void,
-  keyPrefix = 'inline'
-): React.ReactNode[] {
-  if (!text) return [];
+function remarkSoftBreaks() {
+  const transformNode = (node: MdastNode): void => {
+    if (!Array.isArray(node.children)) return;
+    if (node.type === 'code' || node.type === 'inlineCode') return;
 
-  // 精准匹配行内标记，杜绝贪婪吞噬
-  const tokenRegex =
-    /(!\[[^\]]*\]\((?:https?:\/\/[^\s)]+|[^\s)]+)\)|\[[^\]]+\]\((?:https?:\/\/[^\s)]+)\)|`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|~~[^~]+~~|https:\/\/t\.co\/[a-zA-Z0-9]+|https?:\/\/[a-zA-Z0-9\-._~:/?#[\]@!$&'()*+,;%=]+)/g;
+    const nextChildren: MdastNode[] = [];
+    for (const child of node.children) {
+      if (child.type === 'text' && typeof child.value === 'string' && child.value.includes('\n')) {
+        const segments = child.value.split('\n');
+        segments.forEach((seg, idx) => {
+          if (seg.length > 0) {
+            nextChildren.push({ type: 'text', value: seg });
+          }
+          if (idx < segments.length - 1) {
+            nextChildren.push({ type: 'break' });
+          }
+        });
+      } else {
+        transformNode(child);
+        nextChildren.push(child);
+      }
+    }
+    node.children = nextChildren;
+  };
 
-  const elements: React.ReactNode[] = [];
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-  let counter = 0;
+  return (tree: MdastNode) => {
+    transformNode(tree);
+  };
+}
 
-  while ((match = tokenRegex.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      elements.push(text.substring(lastIndex, match.index));
+const REMARK_PLUGINS = [remarkGfm, remarkSoftBreaks];
+
+/**
+ * 在安全白名单基础上放行 Electron 受控本地媒体协议 `xtract-media://`，
+ * 继续拦截 javascript:/data:/vbscript: 等危险协议。
+ */
+function tweetUrlTransform(url: string): string {
+  if (url.startsWith('xtract-media://')) {
+    return url;
+  }
+  return defaultUrlTransform(url);
+}
+
+/**
+ * 在非行内代码区域还原字面量 \r\n 与 \n
+ */
+function replaceEscapedNewlinesOutsideInlineCode(line: string): string {
+  if (!line.includes('\\n') && !line.includes('\\r\\n')) return line;
+  let result = '';
+  let i = 0;
+
+  while (i < line.length) {
+    if (line[i] === '`') {
+      let tickCount = 0;
+      while (i + tickCount < line.length && line[i + tickCount] === '`') {
+        tickCount++;
+      }
+      const delimiter = '`'.repeat(tickCount);
+      const closeIdx = line.indexOf(delimiter, i + tickCount);
+      if (closeIdx !== -1) {
+        result += line.slice(i, closeIdx + tickCount);
+        i = closeIdx + tickCount;
+        continue;
+      }
+      result += delimiter;
+      i += tickCount;
+      continue;
     }
 
-    const token = match[1];
-    const key = `${keyPrefix}-${counter++}-${match.index}`;
+    if (line.startsWith('\\r\\n', i)) {
+      result += '\n';
+      i += 4;
+      continue;
+    }
+    if (line.startsWith('\\n', i)) {
+      result += '\n';
+      i += 2;
+      continue;
+    }
+    result += line[i];
+    i++;
+  }
 
-    if (token.startsWith('![') && token.endsWith(')')) {
-      // 命中图片 ![alt](url)
-      const imgMatch = token.match(/^!\[(.*?)\]\((https?:\/\/[^\s)]+|[^\s)]+)\)$/);
-      if (imgMatch) {
-        const altText = imgMatch[1];
-        const imgUrl = imgMatch[2];
-        elements.push(
-          <span
-            key={key}
-            style={{
-              margin: '12px 0',
-              borderRadius: '8px',
-              overflow: 'hidden',
-              border: '1px solid var(--line)',
-              background: 'var(--paper-sunken)',
-              display: 'inline-block',
-              maxWidth: '100%',
-              verticalAlign: 'middle',
-            }}
-          >
-            <img
-              src={imgUrl}
-              alt={altText}
-              loading="lazy"
-              style={{
-                maxWidth: '100%',
-                maxHeight: '480px',
-                display: 'block',
-                margin: '0 auto',
-                objectFit: 'contain',
-                cursor: 'zoom-in',
-                borderRadius: '6px',
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                if (onPreviewImage) onPreviewImage(imgUrl);
-              }}
-              title={altText || '点击全屏高清预览图片'}
-            />
-          </span>
-        );
-      } else {
-        elements.push(token);
-      }
-    } else if (token.startsWith('[') && token.endsWith(')')) {
-      // 命中链接 [label](url)
-      const linkMatch = token.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
-      if (linkMatch) {
-        const label = linkMatch[1];
-        const targetUrl = linkMatch[2];
-        elements.push(
-          <a
-            key={key}
-            href={targetUrl}
-            className="tweet-inline-link"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              if (onOpenUrl) onOpenUrl(targetUrl);
-            }}
-            style={{
-              color: 'var(--accent, #0284c7)',
-              textDecoration: 'none',
-              borderBottom: '1px solid var(--accent, #0284c7)',
-              cursor: 'pointer',
-              fontWeight: 500,
-              padding: '0 2px',
-              borderRadius: '2px',
-            }}
-            title={`在系统默认浏览器中打开: ${targetUrl}`}
-          >
-            {label} ↗
-          </a>
-        );
-      } else {
-        elements.push(token);
-      }
-    } else if (token.startsWith('`') && token.endsWith('`') && token.length >= 2) {
-      // 命中行内代码 `code`
-      const codeContent = token.slice(1, -1);
-      elements.push(
-        <code
-          key={key}
-          style={{
-            fontFamily: 'SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace',
-            fontSize: '0.9em',
-            padding: '2px 6px',
-            background: 'var(--paper-sunken)',
-            border: '1px solid var(--line)',
-            borderRadius: '4px',
-            color: 'var(--cinnabar, #e11d48)',
-          }}
-        >
-          {codeContent}
-        </code>
-      );
-    } else if (token.startsWith('**') && token.endsWith('**') && token.length >= 4) {
-      // 命中加粗 **bold**
-      const boldText = token.slice(2, -2);
-      elements.push(
-        <strong key={key} style={{ fontWeight: 700, color: 'var(--ink)' }}>
-          {renderInlineMarkdown(boldText, urls, onOpenUrl, onPreviewImage, `${key}-b`)}
-        </strong>
-      );
-    } else if (token.startsWith('*') && token.endsWith('*') && token.length >= 2) {
-      // 命中斜体 *italic*
-      const italicText = token.slice(1, -1);
-      elements.push(
-        <em key={key} style={{ fontStyle: 'italic', color: 'var(--ink)' }}>
-          {italicText}
-        </em>
-      );
-    } else if (token.startsWith('~~') && token.endsWith('~~') && token.length >= 4) {
-      // 命中删除线 ~~del~~
-      const delText = token.slice(2, -2);
-      elements.push(
-        <del key={key} style={{ textDecoration: 'line-through', color: 'var(--ink-faint)' }}>
-          {delText}
-        </del>
-      );
-    } else if (token.startsWith('http://') || token.startsWith('https://')) {
-      // 命中裸 URL (t.co 或普通外链)
-      const rawUrl = token;
-      let targetUrl = rawUrl;
-      let displayLabel: string;
+  return result;
+}
 
-      // 历史推文短链智能解绑：若匹配到 t.co 短链，且推文元数据包含真实 urls，则自动对齐真实地址
-      if (rawUrl.includes('https://t.co/') && urls && urls.length > 0) {
-        const validUrls = urls.filter((u) => !u.includes('https://t.co/'));
-        if (validUrls.length > 0) {
-          targetUrl = validUrls[0];
+/**
+ * 规整推文 Markdown 文本：
+ * 1. 跳过围栏代码块与行内代码，安全还原字面量 \n / \r\n；
+ * 2. 为 X Article 单段「核心摘要 / 提要」补齐引用空行，避免标题与正文粘连；
+ * 3. 剥离末尾冗余的独立 t.co 媒体短链。
+ */
+function normalizeTweetMarkdown(rawText: string, urls?: string[]): string {
+  const crlfFixed = rawText.replace(/\r\n/g, '\n');
+  const rawLines = crlfFixed.split('\n');
+  const processedLines: string[] = [];
+
+  let activeFenceChar = '';
+  let activeFenceLen = 0;
+
+  for (const line of rawLines) {
+    if (!activeFenceChar) {
+      const openMatch = line.match(FENCE_OPEN_REGEX);
+      if (openMatch) {
+        const marker = openMatch[1];
+        const char = marker[0];
+        const rest = line.slice(openMatch[0].length);
+        // CommonMark 规范：反引号围栏 info string 中不得包含反引号
+        if (!(char === '`' && rest.includes('`'))) {
+          activeFenceChar = char;
+          activeFenceLen = marker.length;
+          processedLines.push(line);
+          continue;
         }
       }
-
-      try {
-        const uObj = new URL(targetUrl);
-        displayLabel =
-          uObj.hostname.replace(/^www\./, '') +
-          (uObj.pathname.length > 1 ? uObj.pathname.slice(0, 16) + '...' : '');
-      } catch {
-        displayLabel = targetUrl;
-      }
-
-      elements.push(
-        <a
-          key={key}
-          href={targetUrl}
-          className="tweet-inline-link"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (onOpenUrl) onOpenUrl(targetUrl);
-          }}
-          style={{
-            color: 'var(--accent, #0284c7)',
-            textDecoration: 'none',
-            borderBottom: '1px solid var(--accent, #0284c7)',
-            cursor: 'pointer',
-            fontWeight: 500,
-            padding: '0 2px',
-            borderRadius: '2px',
-          }}
-          title={`在系统默认浏览器中打开: ${targetUrl}`}
-        >
-          {displayLabel} ↗
-        </a>
-      );
+      processedLines.push(replaceEscapedNewlinesOutsideInlineCode(line));
     } else {
-      elements.push(token);
+      const closeMatch = line.match(FENCE_OPEN_REGEX);
+      if (
+        closeMatch &&
+        closeMatch[1][0] === activeFenceChar &&
+        closeMatch[1].length >= activeFenceLen &&
+        line.slice(closeMatch[0].length).trim() === ''
+      ) {
+        activeFenceChar = '';
+        activeFenceLen = 0;
+      }
+      processedLines.push(line);
     }
-
-    lastIndex = tokenRegex.lastIndex;
   }
 
-  if (lastIndex < text.length) {
-    elements.push(text.substring(lastIndex));
+  // 将 X Article `> **核心摘要 / 提要**:\n> 正文` 拆为独立标题段 + 正文段
+  const separatedLines: string[] = [];
+  const expandedLines = processedLines.join('\n').split('\n');
+  for (let i = 0; i < expandedLines.length; i++) {
+    const cur = expandedLines[i];
+    separatedLines.push(cur);
+    const next = expandedLines[i + 1];
+    if (
+      SUMMARY_HEADER_LINE_REGEX.test(cur.trim()) &&
+      typeof next === 'string' &&
+      next.trim().startsWith('>') &&
+      next.trim() !== '>' &&
+      !/^>\s*[-*+]\s+/.test(next.trim())
+    ) {
+      separatedLines.push('>');
+    }
   }
 
-  return elements.length > 0 ? elements : [text];
-}
-
-interface BlockItem {
-  type:
-    | 'h1'
-    | 'h2'
-    | 'h3'
-    | 'h4'
-    | 'divider'
-    | 'summary-card'
-    | 'blockquote'
-    | 'ul'
-    | 'ol'
-    | 'standalone-image'
-    | 'standalone-video'
-    | 'paragraph';
-  lines: string[];
-  level?: number;
-  altText?: string;
-  imgUrl?: string;
-  videoUrl?: string;
-  posterUrl?: string;
-}
-
-/**
- * 块级 Markdown 扫描解析器
- */
-function parseBlocks(rawText: string, urls?: string[]): BlockItem[] {
-  // 1. 规整换行并清洗末尾冗余媒体短链
-  let clean = rawText
-    .replace(/\\r\\n/g, '\n')
-    .replace(/\\n/g, '\n')
-    .replace(/\r\n/g, '\n');
-
-  clean = clean.replace(/\s*https:\/\/t\.co\/[a-zA-Z0-9]+$/g, (match) => {
+  return separatedLines.join('\n').replace(/\s*https:\/\/t\.co\/[a-zA-Z0-9]+$/g, (match) => {
     const raw = match.trim();
     if (urls && urls.includes(raw)) return match;
     return '';
   });
-
-  const lines = clean.split('\n');
-  const blocks: BlockItem[] = [];
-  let i = 0;
-
-  while (i < lines.length) {
-    const line = lines[i];
-    const trimmed = line.trim();
-
-    // 跳过纯空行
-    if (!trimmed) {
-      i++;
-      continue;
-    }
-
-    // 1. 水平分割线 (--- / ***)
-    if (/^(-{3,}|\*{3,})$/.test(trimmed)) {
-      blocks.push({ type: 'divider', lines: [trimmed] });
-      i++;
-      continue;
-    }
-
-    // 2. 标题 (# ~ ####)
-    const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
-    if (headingMatch) {
-      const level = headingMatch[1].length;
-      const text = headingMatch[2];
-      const type = level === 1 ? 'h1' : level === 2 ? 'h2' : level === 3 ? 'h3' : 'h4';
-      blocks.push({ type, lines: [text], level });
-      i++;
-      continue;
-    }
-
-    // 3. 引用块 (> ...) -> 特别检查是否为「核心摘要 / 提要」专栏卡片
-    if (trimmed.startsWith('>')) {
-      const quoteLines: string[] = [];
-      while (i < lines.length && (lines[i].trim().startsWith('>') || lines[i].trim() === '')) {
-        const curTrimmed = lines[i].trim();
-        if (curTrimmed.startsWith('>')) {
-          // 剥除前导 > 符号与首个空格
-          quoteLines.push(curTrimmed.replace(/^>\s?/, ''));
-        } else if (quoteLines.length > 0 && curTrimmed === '') {
-          // 引用块内部的空行允许容忍一行，若下一行仍是 > 则继续，否则跳出
-          if (i + 1 < lines.length && lines[i + 1].trim().startsWith('>')) {
-            quoteLines.push('');
-          } else {
-            break;
-          }
-        }
-        i++;
-      }
-
-      // 判定是否为专栏「核心摘要 / 提要」卡片
-      const firstLine = quoteLines[0] || '';
-      const isSummary =
-        firstLine.includes('核心摘要') ||
-        firstLine.includes('提要') ||
-        firstLine.includes('Executive Summary');
-
-      if (isSummary) {
-        blocks.push({ type: 'summary-card', lines: quoteLines });
-      } else {
-        blocks.push({ type: 'blockquote', lines: quoteLines });
-      }
-      continue;
-    }
-
-    // 4. 无序列表 (- / * / +)
-    if (/^[-*+]\s+/.test(trimmed)) {
-      const listLines: string[] = [];
-      while (i < lines.length && /^[-*+]\s+/.test(lines[i].trim())) {
-        listLines.push(lines[i].trim().replace(/^[-*+]\s+/, ''));
-        i++;
-      }
-      blocks.push({ type: 'ul', lines: listLines });
-      continue;
-    }
-
-    // 5. 有序列表 (1. / 2.)
-    if (/^\d+\.\s+/.test(trimmed)) {
-      const listLines: string[] = [];
-      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
-        listLines.push(lines[i].trim().replace(/^\d+\.\s+/, ''));
-        i++;
-      }
-      blocks.push({ type: 'ol', lines: listLines });
-      continue;
-    }
-
-    // 6. 单独成行的 Markdown 图片 ![alt](url)
-    const singleImgMatch = trimmed.match(/^!\[(.*?)\]\((https?:\/\/[^\s)]+|[^\s)]+)\)$/);
-    if (singleImgMatch) {
-      blocks.push({
-        type: 'standalone-image',
-        lines: [trimmed],
-        altText: singleImgMatch[1],
-        imgUrl: singleImgMatch[2],
-      });
-      i++;
-      continue;
-    }
-
-    // 6.5 单独成行的视频标记 🎬 [视频](url "poster=...")
-    const singleVideoMatch = trimmed.match(STANDALONE_VIDEO_LINE_REGEX);
-    if (singleVideoMatch) {
-      blocks.push({
-        type: 'standalone-video',
-        lines: [trimmed],
-        videoUrl: singleVideoMatch[1],
-        posterUrl: singleVideoMatch[2] || undefined,
-      });
-      i++;
-      continue;
-    }
-
-    // 7. 普通段落 (多行归并，直到遇到空行、标题或列表)
-    const paraLines: string[] = [];
-    while (i < lines.length) {
-      const curTrimmed = lines[i].trim();
-      if (!curTrimmed) break;
-      if (/^(-{3,}|\*{3,})$/.test(curTrimmed)) break;
-      if (/^#{1,4}\s+/.test(curTrimmed)) break;
-      if (curTrimmed.startsWith('>')) break;
-      if (/^[-*+]\s+/.test(curTrimmed)) break;
-      if (/^\d+\.\s+/.test(curTrimmed)) break;
-      if (/^!\[.*?\]\(.*?\)$/.test(curTrimmed)) break;
-      if (STANDALONE_VIDEO_LINE_REGEX.test(curTrimmed)) break;
-
-      paraLines.push(lines[i]);
-      i++;
-    }
-
-    if (paraLines.length > 0) {
-      // 检查段落是否以「一、」「二、」等中文节次标题开头，若是则标记
-      blocks.push({ type: 'paragraph', lines: paraLines });
-    }
-  }
-
-  return blocks;
 }
 
 /**
- * 专为 Xtract 情报工作台打造的推文 & X Article 专栏专属 Markdown 渲染器
+ * 智能解绑 t.co 短链：若推文元数据包含真实外链则自动映射
+ */
+function resolveTargetUrl(rawUrl: string, urls?: string[]): string {
+  if (rawUrl.includes('https://t.co/') && urls && urls.length > 0) {
+    const validUrls = urls.filter((u) => !u.includes('https://t.co/'));
+    if (validUrls.length > 0) {
+      return validUrls[0];
+    }
+  }
+  return rawUrl;
+}
+
+/**
+ * 将裸 URL 压缩为可读短域名标签
+ */
+function formatBareUrlLabel(targetUrl: string): string {
+  try {
+    const uObj = new URL(targetUrl);
+    return (
+      uObj.hostname.replace(/^www\./, '') +
+      (uObj.pathname.length > 1 ? uObj.pathname.slice(0, 16) + '...' : '')
+    );
+  } catch {
+    return targetUrl;
+  }
+}
+
+/**
+ * 递归提取 ReactNode 中的纯文本
+ */
+function extractPlainText(node: React.ReactNode): string {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(extractPlainText).join('');
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+    return extractPlainText(node.props.children);
+  }
+  return '';
+}
+
+function hasLineBreakChild(children: React.ReactNode): boolean {
+  return React.Children.toArray(children).some(
+    (child) => React.isValidElement(child) && child.type === 'br'
+  );
+}
+
+/**
+ * 从 react-markdown 生成的段落 children 中识别 Xtract 视频标记：
+ * 🎬 [视频](https://... "poster=https://...") 或 🎬 [本地视频](xtract-media://...)
+ */
+function extractVideoMarker(
+  children: React.ReactNode
+): { videoUrl: string; posterUrl?: string } | null {
+  const parts = React.Children.toArray(children).filter((child) => {
+    if (typeof child === 'string') return child.trim().length > 0;
+    return true;
+  });
+
+  if (parts.length !== 2) return null;
+  const [prefix, linkNode] = parts;
+  if (typeof prefix !== 'string' || prefix.trim() !== '🎬') {
+    return null;
+  }
+
+  if (!React.isValidElement<{ href?: string; title?: string; children?: React.ReactNode }>(linkNode)) {
+    return null;
+  }
+  const label = extractPlainText(linkNode.props.children).trim();
+  const href = linkNode.props.href;
+  if ((label !== '视频' && label !== '本地视频') || !href || !SAFE_MEDIA_URL_REGEX.test(href)) {
+    return null;
+  }
+
+  const posterMatch = linkNode.props.title?.match(POSTER_TITLE_REGEX);
+  return {
+    videoUrl: href,
+    posterUrl: posterMatch?.[1] || undefined,
+  };
+}
+
+/**
+ * 若段落内仅包含单个有效图片元素，返回该图片节点信息
+ */
+function extractSingleImageProps(
+  children: React.ReactNode
+): { src: string; alt: string } | null {
+  const parts = React.Children.toArray(children).filter((child) => {
+    if (typeof child === 'string') return child.trim().length > 0;
+    return true;
+  });
+  if (parts.length !== 1) return null;
+  const only = parts[0];
+  if (!React.isValidElement<{ src?: string; alt?: string }>(only)) return null;
+  if (typeof only.props.src === 'string' && only.props.src.length > 0 && only.type !== 'a') {
+    return {
+      src: only.props.src,
+      alt: only.props.alt || '',
+    };
+  }
+  return null;
+}
+
+/**
+ * 围栏代码块展示组件（语言角标 + 一键复制 + 横向滚动 + timer 卸载清理）
+ */
+const MarkdownCodeBlock: React.FC<{ language: string; code: string }> = ({ language, code }) => {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard?.writeText(code);
+      setCopied(true);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // 忽略剪贴板权限或非浏览器环境异常
+    }
+  };
+
+  return (
+    <div className="tweet-markdown-code-block">
+      <div className="tweet-markdown-code-header">
+        <span className="tweet-markdown-code-lang">{language || 'text'}</span>
+        <button
+          type="button"
+          className={`tweet-markdown-code-copy${copied ? ' copied' : ''}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            void handleCopy();
+          }}
+        >
+          {copied ? '已复制' : '复制'}
+        </button>
+      </div>
+      <pre className="tweet-markdown-code-pre">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+};
+
+const MarkdownParagraph: React.FC<{ children?: React.ReactNode }> = ({ children }) => {
+  const { onPreviewImage, renderVideo } = useContext(TweetMarkdownContext);
+
+  // 1. 视频标记：🎬 [视频](url "poster=...")
+  const videoMarker = extractVideoMarker(children);
+  if (videoMarker && renderVideo) {
+    return (
+      <div style={{ margin: '14px 0' }}>
+        {renderVideo(videoMarker.videoUrl, videoMarker.posterUrl)}
+      </div>
+    );
+  }
+
+  // 2. 独占一行的 Markdown 图片 -> 居中圆角卡片
+  const singleImage = extractSingleImageProps(children);
+  if (singleImage) {
+    const { src, alt } = singleImage;
+    return (
+      <div className="tweet-markdown-image-card">
+        <img
+          src={src}
+          alt={alt || '配图'}
+          loading="lazy"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (onPreviewImage) onPreviewImage(src);
+          }}
+          title={alt || '点击全屏高清预览图片'}
+        />
+        {alt && alt !== '封面图' && alt !== '配图' && (
+          <span className="tweet-markdown-image-caption">{alt}</span>
+        )}
+      </div>
+    );
+  }
+
+  // 3. 简洁单行中文章节标题（如 "一、趋势低吸：顺着大势找机会"），避免误伤长正文段落
+  const plainText = extractPlainText(children).trim();
+  if (
+    plainText.length <= SECTION_HEADING_MAX_LENGTH &&
+    !plainText.includes('\n') &&
+    !hasLineBreakChild(children) &&
+    SECTION_HEADING_REGEX.test(plainText)
+  ) {
+    return (
+      <div
+        style={{
+          fontSize: '17px',
+          fontWeight: 700,
+          color: 'var(--ink)',
+          margin: '22px 0 10px 0',
+          lineHeight: '1.4',
+        }}
+      >
+        {children}
+      </div>
+    );
+  }
+
+  return (
+    <p
+      style={{
+        margin: '0 0 12px 0',
+        lineHeight: '1.8',
+        color: 'var(--ink)',
+        fontSize: '15.5px',
+      }}
+    >
+      {children}
+    </p>
+  );
+};
+
+const MarkdownBlockquote: React.FC<{ children?: React.ReactNode }> = ({ children }) => {
+  const blocks = React.Children.toArray(children).filter((child) => {
+    if (typeof child === 'string') return child.trim().length > 0;
+    return true;
+  });
+  const firstText = blocks.length > 0 ? extractPlainText(blocks[0]).trim() : '';
+
+  if (SUMMARY_CARD_KEYWORD_REGEX.test(firstText)) {
+    const [titleBlock, ...restBlocks] = blocks;
+    const cleanTitle = extractPlainText(titleBlock)
+      .split('\n')[0]
+      .replace(/\*\*/g, '')
+      .replace(/[:：]\s*$/, '')
+      .trim();
+
+    return (
+      <div className="tweet-markdown-summary-card">
+        <div className="tweet-markdown-summary-title">
+          <span style={{ fontSize: '15px' }}>⚡</span>
+          <span>{cleanTitle || '核心摘要 / 提要'}</span>
+        </div>
+        {restBlocks.length > 0 && <div className="tweet-markdown-summary-body">{restBlocks}</div>}
+      </div>
+    );
+  }
+
+  return <blockquote className="tweet-markdown-blockquote">{children}</blockquote>;
+};
+
+const MarkdownPre: React.FC<{ children?: React.ReactNode }> = ({ children }) => {
+  const codeChild = React.Children.toArray(children).find((child) =>
+    React.isValidElement<{ className?: string; children?: React.ReactNode }>(child)
+  );
+  if (React.isValidElement<{ className?: string; children?: React.ReactNode }>(codeChild)) {
+    const classMatch = codeChild.props.className?.match(/language-([^\s]+)/);
+    const language = classMatch?.[1] || '';
+    const rawCode = extractPlainText(codeChild.props.children).replace(/\n$/, '');
+    return <MarkdownCodeBlock language={language} code={rawCode} />;
+  }
+  return <MarkdownCodeBlock language="" code={extractPlainText(children).replace(/\n$/, '')} />;
+};
+
+const MarkdownLink: React.FC<{ href?: string; title?: string; children?: React.ReactNode }> = ({
+  href,
+  title,
+  children,
+}) => {
+  const { urls, onOpenUrl } = useContext(TweetMarkdownContext);
+  const rawHref = href || '';
+  if (!rawHref) {
+    return <span>{children}</span>;
+  }
+
+  const targetUrl = resolveTargetUrl(rawHref, urls);
+  const rawLabel = extractPlainText(children);
+  const isBareAutoLink = rawLabel === rawHref;
+  const displayLabel = isBareAutoLink ? formatBareUrlLabel(targetUrl) : children;
+
+  return (
+    <a
+      href={targetUrl}
+      className="tweet-inline-link"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (onOpenUrl && targetUrl) onOpenUrl(targetUrl);
+      }}
+      style={{
+        color: 'var(--accent, #0284c7)',
+        textDecoration: 'none',
+        borderBottom: '1px solid var(--accent, #0284c7)',
+        cursor: 'pointer',
+        fontWeight: 500,
+        padding: '0 2px',
+        borderRadius: '2px',
+      }}
+      title={title || `在系统默认浏览器中打开: ${targetUrl}`}
+    >
+      {displayLabel} ↗
+    </a>
+  );
+};
+
+const MarkdownImage: React.FC<{ src?: string; alt?: string }> = ({ src, alt }) => {
+  const { onPreviewImage } = useContext(TweetMarkdownContext);
+  const imgUrl = src || '';
+  if (!imgUrl) return null;
+
+  return (
+    <span
+      style={{
+        margin: '6px 0',
+        borderRadius: '8px',
+        overflow: 'hidden',
+        border: '1px solid var(--line)',
+        background: 'var(--paper-sunken)',
+        display: 'inline-block',
+        maxWidth: '100%',
+        verticalAlign: 'middle',
+      }}
+    >
+      <img
+        src={imgUrl}
+        alt={alt || ''}
+        loading="lazy"
+        style={{
+          maxWidth: '100%',
+          maxHeight: '480px',
+          display: 'block',
+          margin: '0 auto',
+          objectFit: 'contain',
+          cursor: 'zoom-in',
+          borderRadius: '6px',
+        }}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (onPreviewImage) onPreviewImage(imgUrl);
+        }}
+        title={alt || '点击全屏高清预览图片'}
+      />
+    </span>
+  );
+};
+
+/**
+ * 模块级静态组件映射表：保证跨渲染引用永恒稳定，避免父组件状态变更导致
+ * 内嵌视频播放器中断、代码块复制态重置或宽表滚动位置回弹。
+ */
+const MARKDOWN_COMPONENTS: Components = {
+  h1: ({ children }) => (
+    <h1
+      style={{
+        fontSize: '22px',
+        fontWeight: 700,
+        color: 'var(--ink)',
+        margin: '18px 0 12px 0',
+        lineHeight: '1.4',
+        letterSpacing: '-0.02em',
+        paddingBottom: '8px',
+        borderBottom: '1px solid var(--line)',
+      }}
+    >
+      {children}
+    </h1>
+  ),
+  h2: ({ children }) => (
+    <h2
+      style={{
+        fontSize: '18.5px',
+        fontWeight: 600,
+        color: 'var(--ink)',
+        margin: '20px 0 10px 0',
+        lineHeight: '1.45',
+        letterSpacing: '-0.01em',
+      }}
+    >
+      {children}
+    </h2>
+  ),
+  h3: ({ children }) => (
+    <h3
+      style={{
+        fontSize: '16.5px',
+        fontWeight: 600,
+        color: 'var(--ink)',
+        margin: '16px 0 8px 0',
+        lineHeight: '1.5',
+      }}
+    >
+      {children}
+    </h3>
+  ),
+  h4: ({ children }) => (
+    <h4
+      style={{
+        fontSize: '15px',
+        fontWeight: 600,
+        color: 'var(--ink-soft)',
+        margin: '14px 0 6px 0',
+      }}
+    >
+      {children}
+    </h4>
+  ),
+  h5: ({ children }) => (
+    <h5
+      style={{
+        fontSize: '14px',
+        fontWeight: 600,
+        color: 'var(--ink-soft)',
+        margin: '12px 0 6px 0',
+      }}
+    >
+      {children}
+    </h5>
+  ),
+  h6: ({ children }) => (
+    <h6
+      style={{
+        fontSize: '13px',
+        fontWeight: 600,
+        color: 'var(--ink-faint)',
+        margin: '10px 0 4px 0',
+        letterSpacing: '0.02em',
+      }}
+    >
+      {children}
+    </h6>
+  ),
+  hr: () => (
+    <hr
+      style={{
+        border: 'none',
+        borderTop: '1px solid var(--line)',
+        margin: '24px 0',
+      }}
+    />
+  ),
+  p: MarkdownParagraph,
+  blockquote: MarkdownBlockquote,
+  pre: MarkdownPre,
+  code: ({ className: codeClassName, children }) => (
+    <code className={`tweet-markdown-inline-code${codeClassName ? ` ${codeClassName}` : ''}`}>
+      {children}
+    </code>
+  ),
+  table: ({ children }) => (
+    <div
+      className="tweet-markdown-table-wrapper"
+      role="region"
+      aria-label="Markdown 表格"
+      tabIndex={0}
+    >
+      <table className="tweet-markdown-table">{children}</table>
+    </div>
+  ),
+  th: ({ children, style: cellStyle }) => (
+    <th scope="col" style={cellStyle}>
+      {children}
+    </th>
+  ),
+  td: ({ children, style: cellStyle }) => <td style={cellStyle}>{children}</td>,
+  ul: ({ children, className: listClassName }) => (
+    <ul className={`tweet-markdown-list${listClassName ? ` ${listClassName}` : ''}`}>
+      {children}
+    </ul>
+  ),
+  ol: ({ children, className: listClassName }) => (
+    <ol className={`tweet-markdown-list${listClassName ? ` ${listClassName}` : ''}`}>
+      {children}
+    </ol>
+  ),
+  li: ({ children, className: itemClassName }) => <li className={itemClassName}>{children}</li>,
+  input: ({ type, checked, disabled }) => {
+    if (type === 'checkbox') {
+      return <input type="checkbox" checked={Boolean(checked)} disabled={disabled ?? true} readOnly />;
+    }
+    return null;
+  },
+  a: MarkdownLink,
+  img: MarkdownImage,
+  strong: ({ children }) => (
+    <strong style={{ fontWeight: 700, color: 'var(--ink)' }}>{children}</strong>
+  ),
+  em: ({ children }) => (
+    <em style={{ fontStyle: 'italic', color: 'var(--ink)' }}>{children}</em>
+  ),
+  del: ({ children }) => (
+    <del style={{ textDecoration: 'line-through', color: 'var(--ink-faint)' }}>{children}</del>
+  ),
+};
+
+/**
+ * 专为 Xtract 情报工作台打造的推文 & X Article 专栏 Markdown 渲染器
+ * 基于 react-markdown + remark-gfm 完整支持 CommonMark + GFM 规范，并保留全部专属增强。
  */
 export const TweetMarkdown: React.FC<TweetMarkdownProps> = ({
   content,
@@ -415,395 +704,29 @@ export const TweetMarkdown: React.FC<TweetMarkdownProps> = ({
 }) => {
   if (!content) return null;
 
-  const blocks = parseBlocks(content, urls);
+  const normalizedContent = normalizeTweetMarkdown(content, urls);
 
   return (
-    <div
-      className={`tweet-markdown-container ${className || ''}`}
-      style={{
-        lineHeight: '1.8',
-        color: 'var(--ink)',
-        fontSize: '15.5px',
-        wordBreak: 'break-word',
-        ...style,
-      }}
-    >
-      {blocks.map((block, idx) => {
-        const blockKey = `blk-${idx}-${block.type}`;
-
-        switch (block.type) {
-          case 'h1':
-            return (
-              <h1
-                key={blockKey}
-                style={{
-                  fontSize: '22px',
-                  fontWeight: 700,
-                  color: 'var(--ink)',
-                  margin: '18px 0 12px 0',
-                  lineHeight: '1.4',
-                  letterSpacing: '-0.02em',
-                  paddingBottom: '8px',
-                  borderBottom: '1px solid var(--line)',
-                }}
-              >
-                {renderInlineMarkdown(block.lines[0], urls, onOpenUrl, onPreviewImage, blockKey)}
-              </h1>
-            );
-
-          case 'h2':
-            return (
-              <h2
-                key={blockKey}
-                style={{
-                  fontSize: '18.5px',
-                  fontWeight: 600,
-                  color: 'var(--ink)',
-                  margin: '20px 0 10px 0',
-                  lineHeight: '1.45',
-                  letterSpacing: '-0.01em',
-                }}
-              >
-                {renderInlineMarkdown(block.lines[0], urls, onOpenUrl, onPreviewImage, blockKey)}
-              </h2>
-            );
-
-          case 'h3':
-            return (
-              <h3
-                key={blockKey}
-                style={{
-                  fontSize: '16.5px',
-                  fontWeight: 600,
-                  color: 'var(--ink)',
-                  margin: '16px 0 8px 0',
-                  lineHeight: '1.5',
-                }}
-              >
-                {renderInlineMarkdown(block.lines[0], urls, onOpenUrl, onPreviewImage, blockKey)}
-              </h3>
-            );
-
-          case 'h4':
-            return (
-              <h4
-                key={blockKey}
-                style={{
-                  fontSize: '15px',
-                  fontWeight: 600,
-                  color: 'var(--ink-soft)',
-                  margin: '14px 0 6px 0',
-                }}
-              >
-                {renderInlineMarkdown(block.lines[0], urls, onOpenUrl, onPreviewImage, blockKey)}
-              </h4>
-            );
-
-          case 'divider':
-            return (
-              <hr
-                key={blockKey}
-                style={{
-                  border: 'none',
-                  borderTop: '1px solid var(--line)',
-                  margin: '24px 0',
-                }}
-              />
-            );
-
-          case 'summary-card': {
-            // X Article 专栏专属「核心摘要 / 提要」卡片
-            const [titleLine, ...itemLines] = block.lines;
-            // 提要标题文本，剥除加粗标记作为纯文本标题
-            const cleanTitle = titleLine
-              .replace(/\*\*/g, '')
-              .replace(/:$/, '')
-              .trim();
-
-            return (
-              <div
-                key={blockKey}
-                className="tweet-markdown-summary-card"
-                style={{
-                  margin: '18px 0 22px 0',
-                  padding: '16px 20px',
-                  background: 'var(--paper-sunken)',
-                  border: '1px solid rgba(2, 132, 199, 0.28)',
-                  borderLeft: '4px solid var(--accent, #0284c7)',
-                  borderRadius: '8px',
-                  boxShadow: '0 2px 8px rgba(0, 0, 0, 0.02)',
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    marginBottom: '12px',
-                    color: 'var(--accent, #0284c7)',
-                    fontWeight: 700,
-                    fontSize: '14px',
-                    letterSpacing: '0.02em',
-                  }}
-                >
-                  <span style={{ fontSize: '15px' }}>⚡</span>
-                  <span>{cleanTitle || '核心摘要 / 提要'}</span>
-                </div>
-
-                <div style={{ fontSize: '14px', lineHeight: '1.75', color: 'var(--ink)' }}>
-                  {itemLines.length > 0 ? (
-                    <ul style={{ margin: 0, paddingLeft: '18px' }}>
-                      {itemLines.map((it, itIdx) => {
-                        const itTrimmed = it.trim();
-                        if (!itTrimmed) return null;
-                        const cleanItem = itTrimmed.replace(/^[-*+]\s+/, '');
-                        return (
-                          <li key={`${blockKey}-item-${itIdx}`} style={{ marginBottom: '6px' }}>
-                            {renderInlineMarkdown(
-                              cleanItem,
-                              urls,
-                              onOpenUrl,
-                              onPreviewImage,
-                              `${blockKey}-it-${itIdx}`
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : (
-                    <div>
-                      {renderInlineMarkdown(
-                        titleLine,
-                        urls,
-                        onOpenUrl,
-                        onPreviewImage,
-                        `${blockKey}-txt`
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          }
-
-          case 'blockquote':
-            return (
-              <blockquote
-                key={blockKey}
-                style={{
-                  margin: '16px 0',
-                  padding: '10px 16px',
-                  background: 'var(--paper-sunken)',
-                  borderLeft: '3px solid var(--cinnabar, #e11d48)',
-                  borderRadius: '4px',
-                  color: 'var(--ink-soft)',
-                  fontStyle: 'normal',
-                }}
-              >
-                {block.lines.map((l, lIdx) => {
-                  const vidMatch = l.trim().match(STANDALONE_VIDEO_LINE_REGEX);
-                  if (vidMatch && renderVideo) {
-                    return (
-                      <div key={`${blockKey}-v-${lIdx}`} style={{ margin: '10px 0' }}>
-                        {renderVideo(vidMatch[1], vidMatch[2] || undefined)}
-                      </div>
-                    );
-                  }
-                  return (
-                    <p key={`${blockKey}-l-${lIdx}`} style={{ margin: '4px 0', lineHeight: '1.6' }}>
-                      {renderInlineMarkdown(l, urls, onOpenUrl, onPreviewImage, `${blockKey}-${lIdx}`)}
-                    </p>
-                  );
-                })}
-              </blockquote>
-            );
-
-          case 'ul':
-            return (
-              <ul
-                key={blockKey}
-                style={{
-                  margin: '12px 0 16px 0',
-                  paddingLeft: '22px',
-                  lineHeight: '1.75',
-                }}
-              >
-                {block.lines.map((item, itemIdx) => (
-                  <li key={`${blockKey}-${itemIdx}`} style={{ marginBottom: '4px' }}>
-                    {renderInlineMarkdown(
-                      item,
-                      urls,
-                      onOpenUrl,
-                      onPreviewImage,
-                      `${blockKey}-${itemIdx}`
-                    )}
-                  </li>
-                ))}
-              </ul>
-            );
-
-          case 'ol':
-            return (
-              <ol
-                key={blockKey}
-                style={{
-                  margin: '12px 0 16px 0',
-                  paddingLeft: '22px',
-                  lineHeight: '1.75',
-                }}
-              >
-                {block.lines.map((item, itemIdx) => (
-                  <li key={`${blockKey}-${itemIdx}`} style={{ marginBottom: '4px' }}>
-                    {renderInlineMarkdown(
-                      item,
-                      urls,
-                      onOpenUrl,
-                      onPreviewImage,
-                      `${blockKey}-${itemIdx}`
-                    )}
-                  </li>
-                ))}
-              </ol>
-            );
-
-          case 'standalone-image': {
-            const { altText, imgUrl } = block;
-            if (!imgUrl) return null;
-
-            return (
-              <div
-                key={blockKey}
-                style={{
-                  margin: '18px 0',
-                  borderRadius: '8px',
-                  overflow: 'hidden',
-                  border: '1px solid var(--line)',
-                  background: 'var(--paper-sunken)',
-                  display: 'block',
-                  maxWidth: '100%',
-                }}
-              >
-                <img
-                  src={imgUrl}
-                  alt={altText || '配图'}
-                  loading="lazy"
-                  style={{
-                    maxWidth: '100%',
-                    maxHeight: '540px',
-                    display: 'block',
-                    margin: '0 auto',
-                    objectFit: 'contain',
-                    cursor: 'zoom-in',
-                    borderRadius: '6px',
-                  }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (onPreviewImage) onPreviewImage(imgUrl);
-                  }}
-                  title={altText || '点击全屏高清预览图片'}
-                />
-                {altText && altText !== '封面图' && altText !== '配图' && (
-                  <span
-                    style={{
-                      display: 'block',
-                      fontSize: '12px',
-                      color: 'var(--ink-faint)',
-                      padding: '6px 12px',
-                      textAlign: 'center',
-                      background: 'rgba(0,0,0,0.02)',
-                      borderTop: '1px solid var(--line)',
-                    }}
-                  >
-                    {altText}
-                  </span>
-                )}
-              </div>
-            );
-          }
-
-          case 'standalone-video': {
-            if (!block.videoUrl) return null;
-            if (renderVideo) {
-              return (
-                <div key={blockKey} style={{ margin: '16px 0' }}>
-                  {renderVideo(block.videoUrl, block.posterUrl)}
-                </div>
-              );
-            }
-            return (
-              <p key={blockKey} style={{ margin: '12px 0' }}>
-                {renderInlineMarkdown(block.lines[0], urls, onOpenUrl, onPreviewImage, blockKey)}
-              </p>
-            );
-          }
-
-          case 'paragraph': {
-            // 检查首行是否像中文章节段落标题（如 "一、趋势低吸" / "二、套利低吸"）
-            const firstLine = block.lines[0].trim();
-            const isSectionHeading = /^[一二三四五六七八九十]+[、.．]\s*.+$/.test(firstLine);
-
-            return (
-              <div key={blockKey} style={{ marginBottom: '14px' }}>
-                {block.lines.map((lineText, lineIdx) => {
-                  const lineTrimmed = lineText.trim();
-                  if (!lineTrimmed) return null;
-
-                  const isHeadingLine =
-                    lineIdx === 0 &&
-                    isSectionHeading &&
-                    /^[一二三四五六七八九十]+[、.．]\s*.+$/.test(lineTrimmed);
-
-                  if (isHeadingLine) {
-                    return (
-                      <div
-                        key={`${blockKey}-p-${lineIdx}`}
-                        style={{
-                          fontSize: '17px',
-                          fontWeight: 700,
-                          color: 'var(--ink)',
-                          margin: '22px 0 10px 0',
-                          lineHeight: '1.4',
-                        }}
-                      >
-                        {renderInlineMarkdown(
-                          lineText,
-                          urls,
-                          onOpenUrl,
-                          onPreviewImage,
-                          `${blockKey}-sec-${lineIdx}`
-                        )}
-                      </div>
-                    );
-                  }
-
-                  return (
-                    <p
-                      key={`${blockKey}-p-${lineIdx}`}
-                      style={{
-                        margin: '0 0 12px 0',
-                        lineHeight: '1.8',
-                        color: 'var(--ink)',
-                        fontSize: '15.5px',
-                      }}
-                    >
-                      {renderInlineMarkdown(
-                        lineText,
-                        urls,
-                        onOpenUrl,
-                        onPreviewImage,
-                        `${blockKey}-p-${lineIdx}`
-                      )}
-                    </p>
-                  );
-                })}
-              </div>
-            );
-          }
-
-          default:
-            return null;
-        }
-      })}
-    </div>
+    <TweetMarkdownContext.Provider value={{ urls, onOpenUrl, onPreviewImage, renderVideo }}>
+      <div
+        className={`tweet-markdown-container ${className || ''}`}
+        style={{
+          lineHeight: '1.8',
+          color: 'var(--ink)',
+          fontSize: '15.5px',
+          wordBreak: 'break-word',
+          ...style,
+        }}
+      >
+        <ReactMarkdown
+          remarkPlugins={REMARK_PLUGINS}
+          urlTransform={tweetUrlTransform}
+          skipHtml
+          components={MARKDOWN_COMPONENTS}
+        >
+          {normalizedContent}
+        </ReactMarkdown>
+      </div>
+    </TweetMarkdownContext.Provider>
   );
 };

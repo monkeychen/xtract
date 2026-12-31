@@ -1,6 +1,6 @@
 {
   "name": "xtract",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "packageManager": "pnpm@12.6.0",
   "description": "Production-grade X (Twitter) intelligence radar & AI digest.",
   "main": "dist-electron/main/index.js",
@@ -43,6 +43,8 @@
     "playwright-core": "^1.50.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
     "undici": "^8.11.2"
   },
   "devDependencies": {

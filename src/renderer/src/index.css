@@ -850,3 +850,234 @@ input:checked + .slider:before {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
   pointer-events: none;
 }
+
+/* ==========================================================================
+   TweetMarkdown: CommonMark + GFM (Tables, Code Blocks, Lists, Quotes)
+   ========================================================================== */
+.tweet-markdown-summary-card {
+  margin: 18px 0 22px 0;
+  padding: 16px 20px;
+  background: var(--paper-sunken);
+  border: 1px solid rgba(2, 132, 199, 0.28);
+  border-left: 4px solid var(--accent, #0284c7);
+  border-radius: var(--radius-md);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+}
+
+.tweet-markdown-summary-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--accent, #0284c7);
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+}
+
+.tweet-markdown-summary-body {
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--ink);
+}
+
+.tweet-markdown-summary-body > *:last-child {
+  margin-bottom: 0;
+}
+
+.tweet-markdown-blockquote {
+  margin: 16px 0;
+  padding: 10px 16px;
+  background: var(--paper-sunken);
+  border-left: 3px solid var(--cinnabar);
+  border-radius: 4px;
+  color: var(--ink-soft);
+  font-style: normal;
+}
+
+.tweet-markdown-blockquote p {
+  margin: 4px 0;
+  line-height: 1.65;
+  color: inherit;
+}
+
+.tweet-markdown-image-card {
+  margin: 18px 0;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--paper-sunken);
+  display: block;
+  max-width: 100%;
+}
+
+.tweet-markdown-image-card img {
+  max-width: 100%;
+  max-height: 540px;
+  display: block;
+  margin: 0 auto;
+  object-fit: contain;
+  cursor: zoom-in;
+  border-radius: 6px;
+}
+
+.tweet-markdown-image-caption {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-faint);
+  padding: 6px 12px;
+  text-align: center;
+  background: rgba(0, 0, 0, 0.02);
+  border-top: 1px solid var(--line);
+}
+
+.tweet-markdown-inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 2px 6px;
+  background: var(--paper-sunken);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--cinnabar);
+}
+
+.tweet-markdown-table-wrapper {
+  overflow-x: auto;
+  max-width: 100%;
+  margin: 16px 0 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+}
+
+.tweet-markdown-table-wrapper:focus-visible {
+  outline: 2px solid var(--cinnabar);
+  outline-offset: 2px;
+}
+
+.tweet-markdown-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.tweet-markdown-table th,
+.tweet-markdown-table td {
+  padding: 10px 14px;
+  vertical-align: top;
+  min-width: 96px;
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  color: var(--ink);
+}
+
+.tweet-markdown-table th:last-child,
+.tweet-markdown-table td:last-child {
+  border-right: none;
+}
+
+.tweet-markdown-table thead th {
+  background: var(--paper-sunken);
+  font-weight: 600;
+  color: var(--ink);
+  text-align: left;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.tweet-markdown-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.tweet-markdown-table tbody tr:nth-child(even) td {
+  background: rgba(33, 28, 21, 0.02);
+}
+
+.tweet-markdown-table tbody tr:hover td {
+  background: var(--cinnabar-wash);
+  transition: background 0.12s ease;
+}
+
+.tweet-markdown-code-block {
+  margin: 16px 0 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper-sunken);
+  overflow: hidden;
+}
+
+.tweet-markdown-code-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-soft);
+  background: rgba(33, 28, 21, 0.03);
+}
+
+.tweet-markdown-code-lang {
+  text-transform: lowercase;
+}
+
+.tweet-markdown-code-copy {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  padding: 2px 9px;
+  border-radius: 5px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper-raised);
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+}
+
+.tweet-markdown-code-copy:hover {
+  border-color: var(--cinnabar);
+  color: var(--cinnabar);
+}
+
+.tweet-markdown-code-copy.copied {
+  border-color: var(--jade);
+  background: var(--jade-wash);
+  color: var(--jade);
+}
+
+.tweet-markdown-code-pre {
+  margin: 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink);
+  white-space: pre;
+}
+
+.tweet-markdown-list {
+  margin: 10px 0 14px;
+  padding-left: 22px;
+  line-height: 1.75;
+}
+
+.tweet-markdown-list .tweet-markdown-list {
+  margin: 4px 0;
+}
+
+.tweet-markdown-list li {
+  margin-bottom: 4px;
+}
+
+.tweet-markdown-list li.task-list-item {
+  list-style: none;
+  margin-left: -18px;
+}
+
+.tweet-markdown-list li.task-list-item > input[type='checkbox'] {
+  margin-right: 8px;
+  vertical-align: middle;
+  accent-color: var(--cinnabar);
+}
