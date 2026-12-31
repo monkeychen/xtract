@@ -10,6 +10,7 @@ import {
   extractSsrTimelineTweetsFromHtml,
   extractViewerFromSsrPayloads,
   isArticleTweet,
+  mergeRawTweetPayload,
   parseMemberCountFromContext,
   parseTimelineInstructions,
   parseTweetResult,
@@ -765,5 +766,184 @@ describe('x-web SSR & Timeline Schema Compatibility (v0.1.4)', () => {
     expect(tweets).toHaveLength(1);
     expect(tweets[0].tweet_id).toBe('2137751711074943433');
     expect(tweets[0].text).toContain('SSR stream timeline tweet');
+  });
+
+  it('14. mergeRawTweetPayload preserves full media_entities2 video_info when a slim SSR chunk arrives afterwards (v0.2.5)', () => {
+    const fullVideoUrl =
+      'https://video.twimg.com/amplify_video/2138200323902881792/vid/avc1/720x1280/GYnCmv-nOWt5izrW.mp4?tag=29';
+    const thumbUrl =
+      'https://pbs.twimg.com/amplify_video_thumb/2138200323902881792/img/nWdAfAZrA-_cKp1o.jpg';
+
+    const stream = JSON.stringify([
+      {
+        kind: 1,
+        requestId: 2,
+        result: {
+          kind: 0,
+          value: {
+            data: {
+              tweet_result_by_rest_id: {
+                rest_id: '2138279187903291685',
+                result: {
+                  __typename: 'Tweet',
+                  rest_id: '2138279187903291685',
+                  core: {
+                    user_results: {
+                      result: {
+                        rest_id: '2025547057646493696',
+                        core: { name: '观默', screen_name: 'guanmo_ai' },
+                      },
+                    },
+                  },
+                  counts: { favorite_count: 1298, retweet_count: 160, reply_count: 60 },
+                  details: { created_at_ms: 1798640460000, full_text: '好创意 https://t.co/LVfdBmk4uu' },
+                  media_entities2: [
+                    {
+                      __typename: 'ApiMediaEntity',
+                      id_str: '2138200323902881792',
+                      indices: [4, 27],
+                      media_url_https: thumbUrl,
+                      expanded_url: 'https://x.com/Quote4Change1/status/2138200355955724476/video/1',
+                      original_info: { height: 1280, width: 720 },
+                      type: 'video',
+                      video_info: {
+                        duration_millis: 19521,
+                        variants: [
+                          {
+                            content_type: 'application/x-mpegURL',
+                            url: 'https://video.twimg.com/amplify_video/2138200323902881792/pl/test.m3u8',
+                          },
+                          {
+                            bitrate: 632000,
+                            content_type: 'video/mp4',
+                            url: 'https://video.twimg.com/amplify_video/2138200323902881792/vid/avc1/320x568/low.mp4',
+                          },
+                          {
+                            bitrate: 2176000,
+                            content_type: 'video/mp4',
+                            url: fullVideoUrl,
+                          },
+                        ],
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      },
+      {
+        kind: 1,
+        requestId: 3,
+        result: {
+          kind: 0,
+          value: {
+            data: {
+              tweet_result_by_rest_id: {
+                rest_id: '2138279187903291685',
+                result: {
+                  __typename: 'Tweet',
+                  rest_id: '2138279187903291685',
+                  media_entities2: [
+                    {
+                      indices: [4, 27],
+                      media_url_https: thumbUrl,
+                      original_info: { height: 1280, width: 720 },
+                      type: 'video',
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      },
+    ]);
+
+    const html = `<script type="application/json" data-graphql-request-stream="">${stream}</script>`;
+    const tweetMap = extractSsrTweetPayloadsFromHtml(html);
+    const parsed = parseTweetResult(tweetMap.get('2138279187903291685'));
+
+    expect(parsed).not.toBeNull();
+    expect(parsed?.video_url).toBe(fullVideoUrl);
+    expect(parsed?.video_poster).toBe(thumbUrl);
+    expect(parsed?.media_urls).toContain(fullVideoUrl);
+    expect(parsed?.media_urls).toContain(thumbUrl);
+  });
+
+  it('15. mergeRawTweetPayload merges media_entities2, legacy.extended_entities, and url_entities regardless of chunk order (v0.2.5)', () => {
+    const mp4Url = 'https://video.twimg.com/amplify_video/2137629984457998337/vid/avc1/1920x1080/hd.mp4';
+    const thumbUrl = 'https://pbs.twimg.com/amplify_video_thumb/2137629984457998337/img/thumb.jpg';
+
+    const slimChunk = {
+      rest_id: '2138669509494141080',
+      media_entities2: [
+        {
+          indices: [10, 33],
+          media_url_https: thumbUrl,
+          original_info: { height: 1080, width: 1920 },
+          type: 'video',
+        },
+      ],
+      legacy: {
+        extended_entities: {
+          media: [{ media_url_https: thumbUrl, type: 'video' }],
+        },
+      },
+      url_entities: [{ url: 'https://t.co/abc' }],
+    };
+
+    const richChunk = {
+      rest_id: '2138669509494141080',
+      media_entities2: [
+        {
+          id_str: '2137629984457998337',
+          media_url_https: thumbUrl,
+          expanded_url: 'https://x.com/profstonge/status/2138613647777706400/video/1',
+          type: 'video',
+          video_info: {
+            duration_millis: 282433,
+            variants: [{ bitrate: 10368000, content_type: 'video/mp4', url: mp4Url }],
+          },
+        },
+      ],
+      legacy: {
+        extended_entities: {
+          media: [
+            {
+              id_str: '2137629984457998337',
+              media_url_https: thumbUrl,
+              type: 'video',
+              video_info: {
+                variants: [{ bitrate: 10368000, content_type: 'video/mp4', url: mp4Url }],
+              },
+            },
+          ],
+        },
+      },
+      url_entities: [
+        {
+          url: 'https://t.co/abc',
+          expanded_url: 'https://example.com/article',
+          display_url: 'example.com/article',
+        },
+      ],
+    };
+
+    // Order A: rich first, slim second
+    const mergedRichThenSlim = mergeRawTweetPayload(richChunk, slimChunk);
+    expect(mergedRichThenSlim.media_entities2[0].video_info?.variants?.[0]?.url).toBe(mp4Url);
+    expect(mergedRichThenSlim.media_entities2[0].indices).toEqual([10, 33]);
+    expect(mergedRichThenSlim.media_entities2[0].id_str).toBe('2137629984457998337');
+    expect(mergedRichThenSlim.legacy.extended_entities.media[0].video_info?.variants?.[0]?.url).toBe(mp4Url);
+    expect(mergedRichThenSlim.url_entities[0].expanded_url).toBe('https://example.com/article');
+
+    // Order B: slim first, rich second
+    const mergedSlimThenRich = mergeRawTweetPayload(slimChunk, richChunk);
+    expect(mergedSlimThenRich.media_entities2[0].video_info?.variants?.[0]?.url).toBe(mp4Url);
+    expect(mergedSlimThenRich.media_entities2[0].indices).toEqual([10, 33]);
+    expect(mergedSlimThenRich.legacy.extended_entities.media[0].video_info?.variants?.[0]?.url).toBe(mp4Url);
+    expect(mergedSlimThenRich.url_entities[0].expanded_url).toBe('https://example.com/article');
   });
 });

@@ -1,6 +1,169 @@
 import type { Tweet } from '../types.js';
 import { extractTimelineInstructions, parseTimelineInstructions } from './parser-tweet.js';
 
+function mergeDefinedObject(base: any, patch: any): any {
+  if (!base || typeof base !== 'object') return patch;
+  if (!patch || typeof patch !== 'object') return base;
+  const out: Record<string, any> = { ...base };
+  for (const [k, v] of Object.entries(patch)) {
+    if (v !== undefined && v !== null) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function mergeVideoInfo(baseInfo: any, patchInfo: any): any {
+  if (!baseInfo) return patchInfo;
+  if (!patchInfo) return baseInfo;
+  const baseVariants = Array.isArray(baseInfo.variants) ? baseInfo.variants : [];
+  const patchVariants = Array.isArray(patchInfo.variants) ? patchInfo.variants : [];
+  const variants = patchVariants.length >= baseVariants.length && patchVariants.length > 0
+    ? patchVariants
+    : baseVariants.length > 0
+      ? baseVariants
+      : patchVariants;
+  return {
+    ...mergeDefinedObject(baseInfo, patchInfo),
+    variants,
+  };
+}
+
+function mergeSingleMediaEntity(base: any, patch: any): any {
+  if (!base || typeof base !== 'object') return patch;
+  if (!patch || typeof patch !== 'object') return base;
+
+  const merged = mergeDefinedObject(base, patch);
+  const videoInfo = mergeVideoInfo(base.video_info, patch.video_info);
+  if (videoInfo) merged.video_info = videoInfo;
+
+  const objectFields = [
+    'additional_media_info',
+    'allow_download_status',
+    'ext_media_availability',
+    'original_info',
+    'source_user_results',
+  ] as const;
+  for (const field of objectFields) {
+    if (base[field] || patch[field]) {
+      merged[field] = mergeDefinedObject(base[field], patch[field]);
+    }
+  }
+
+  const stringFields = [
+    'id_str',
+    'media_id',
+    'url',
+    'expanded_url',
+    'display_url',
+    'media_url_https',
+    'source_status_id_str',
+    'type',
+  ] as const;
+  for (const field of stringFields) {
+    const patchVal = typeof patch[field] === 'string' ? patch[field].trim() : '';
+    const baseVal = typeof base[field] === 'string' ? base[field].trim() : '';
+    if (patchVal || baseVal) {
+      merged[field] = patchVal || baseVal;
+    }
+  }
+
+  if (Array.isArray(patch.indices) && patch.indices.length >= 2) {
+    merged.indices = patch.indices;
+  } else if (Array.isArray(base.indices) && base.indices.length >= 2) {
+    merged.indices = base.indices;
+  }
+
+  return merged;
+}
+
+function getMediaIdKey(item: any): string {
+  const id = item?.id_str ?? item?.media_id;
+  return id !== undefined && id !== null && String(id).trim() ? String(id).trim() : '';
+}
+
+function getMediaUrlKey(item: any): string {
+  return typeof item?.media_url_https === 'string' ? item.media_url_https.trim() : '';
+}
+
+function mergeMediaEntities(existingList: any, incomingList: any): any {
+  const baseArr = Array.isArray(existingList) ? existingList : [];
+  const patchArr = Array.isArray(incomingList) ? incomingList : [];
+  if (baseArr.length === 0) return incomingList;
+  if (patchArr.length === 0) return existingList;
+
+  const result = baseArr.map((item) => (item && typeof item === 'object' ? { ...item } : item));
+  for (let i = 0; i < patchArr.length; i++) {
+    const incoming = patchArr[i];
+    if (!incoming || typeof incoming !== 'object') continue;
+    const inId = getMediaIdKey(incoming);
+    const inUrl = getMediaUrlKey(incoming);
+
+    let matchIdx = -1;
+    if (inId) {
+      matchIdx = result.findIndex((item) => getMediaIdKey(item) === inId);
+    }
+    if (matchIdx === -1 && inUrl) {
+      matchIdx = result.findIndex((item) => getMediaUrlKey(item) === inUrl);
+    }
+    if (matchIdx === -1 && i < result.length) {
+      const candidate = result[i];
+      const candId = getMediaIdKey(candidate);
+      const candUrl = getMediaUrlKey(candidate);
+      const idConflict = Boolean(inId && candId && inId !== candId);
+      const urlConflict = Boolean(inUrl && candUrl && inUrl !== candUrl);
+      if (!idConflict && !urlConflict) {
+        matchIdx = i;
+      }
+    }
+
+    if (matchIdx >= 0) {
+      result[matchIdx] = mergeSingleMediaEntity(result[matchIdx], incoming);
+    } else {
+      result.push(incoming);
+    }
+  }
+  return result;
+}
+
+function mergeUrlEntities(existingList: any, incomingList: any): any {
+  const baseArr = Array.isArray(existingList) ? existingList : [];
+  const patchArr = Array.isArray(incomingList) ? incomingList : [];
+  if (baseArr.length === 0) return incomingList;
+  if (patchArr.length === 0) return existingList;
+
+  const result = baseArr.map((item) => (item && typeof item === 'object' ? { ...item } : item));
+  for (const incoming of patchArr) {
+    if (!incoming || typeof incoming !== 'object') continue;
+    const inUrl = typeof incoming.url === 'string' ? incoming.url.trim() : '';
+    const inExpanded = typeof incoming.expanded_url === 'string' ? incoming.expanded_url.trim() : '';
+
+    let matchIdx = -1;
+    if (inUrl) {
+      matchIdx = result.findIndex((item) => typeof item?.url === 'string' && item.url.trim() === inUrl);
+    }
+    if (matchIdx === -1 && inExpanded) {
+      matchIdx = result.findIndex(
+        (item) => typeof item?.expanded_url === 'string' && item.expanded_url.trim() === inExpanded
+      );
+    }
+
+    if (matchIdx >= 0) {
+      const base = result[matchIdx];
+      result[matchIdx] = {
+        ...mergeDefinedObject(base, incoming),
+        url: inUrl || base.url,
+        expanded_url: inExpanded || base.expanded_url,
+        display_url:
+          (typeof incoming.display_url === 'string' && incoming.display_url.trim()) || base.display_url,
+      };
+    } else {
+      result.push(incoming);
+    }
+  }
+  return result;
+}
+
 /**
  * 合并同一推文的多段 SSR / GraphQL 局部载荷（例如 x-web TanStack Router SSR 会将
  * 元数据 counts/details 与完整文章 content_state 拆在两个 Result.Ok 块中下发）。
@@ -77,19 +240,28 @@ export function mergeRawTweetPayload(existing: any, incoming: any, fallbackRestI
         ? {
             ...(a.legacy || {}),
             ...(b.legacy || {}),
-            entities: { ...(a.legacy?.entities || {}), ...(b.legacy?.entities || {}) },
-            extended_entities: b.legacy?.extended_entities || a.legacy?.extended_entities,
+            entities: {
+              ...(a.legacy?.entities || {}),
+              ...(b.legacy?.entities || {}),
+              media: mergeMediaEntities(a.legacy?.entities?.media, b.legacy?.entities?.media),
+              urls: mergeUrlEntities(a.legacy?.entities?.urls, b.legacy?.entities?.urls),
+            },
+            extended_entities:
+              a.legacy?.extended_entities || b.legacy?.extended_entities
+                ? {
+                    ...(a.legacy?.extended_entities || {}),
+                    ...(b.legacy?.extended_entities || {}),
+                    media: mergeMediaEntities(
+                      a.legacy?.extended_entities?.media,
+                      b.legacy?.extended_entities?.media
+                    ),
+                  }
+                : undefined,
           }
         : undefined,
     views: b.views?.count ? b.views : a.views || b.views,
-    media_entities2:
-      Array.isArray(b.media_entities2) && b.media_entities2.length > 0
-        ? b.media_entities2
-        : a.media_entities2 || b.media_entities2,
-    url_entities:
-      Array.isArray(b.url_entities) && b.url_entities.length > 0
-        ? b.url_entities
-        : a.url_entities || b.url_entities,
+    media_entities2: mergeMediaEntities(a.media_entities2, b.media_entities2),
+    url_entities: mergeUrlEntities(a.url_entities, b.url_entities),
     note_tweet: b.note_tweet || a.note_tweet,
     quoted_status_result: b.quoted_status_result || a.quoted_status_result,
     article: mergedArticle,
