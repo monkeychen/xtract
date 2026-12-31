@@ -318,17 +318,84 @@ body {
 /* 工作台 Master-Detail 双栏 (§6.3) */
 .studio-layout {
   display: grid;
-  grid-template-columns: 380px 1fr;
+  grid-template-columns: var(--sidebar-width, 380px) 5px 1fr;
   flex: 1;
   overflow: hidden;
 }
 
+.studio-layout.sidebar-collapsed {
+  grid-template-columns: 1fr;
+}
+
 .studio-sidebar {
-  border-right: 1px solid var(--line);
   background: var(--paper);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  min-width: 0;
+}
+
+.studio-sidebar-resizer {
+  position: relative;
+  cursor: col-resize;
+  background: transparent;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  touch-action: none;
+}
+
+.studio-sidebar-resizer::before {
+  content: '';
+  width: 1px;
+  background: var(--line);
+  transition: width 0.12s ease, background 0.12s ease;
+}
+
+.studio-sidebar-resizer:hover::before,
+.studio-sidebar-resizer.dragging::before,
+.studio-sidebar-resizer:focus-visible::before {
+  width: 2px;
+  background: var(--cinnabar);
+}
+
+.studio-sidebar-resizer:focus-visible {
+  outline: none;
+}
+
+body.resizing-sidebar {
+  user-select: none;
+  cursor: col-resize;
+}
+
+.sidebar-toggle-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--paper-raised);
+  color: var(--ink-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.sidebar-toggle-btn:hover,
+.sidebar-toggle-btn.active {
+  border-color: var(--cinnabar);
+  color: var(--cinnabar);
+  background: var(--cinnabar-wash);
+}
+
+.source-bar-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--line-strong);
+  margin: 0 3px 0 2px;
+  flex-shrink: 0;
 }
 
 .sidebar-toolbar {

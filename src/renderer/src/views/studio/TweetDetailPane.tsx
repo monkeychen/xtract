@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type { Tweet, LocalVideoStatus } from '../../types.js';
 import { api } from '../../services/api.js';
 import { renderFormattedTweetText, formatCount } from './formatters.js';
@@ -16,6 +16,7 @@ export interface TweetDetailPaneProps {
   onRequestDelete: () => void;
   onPreviewImage: (url: string) => void;
   onToast: (msg: string) => void;
+  immersive?: boolean;
 }
 
 /**
@@ -34,9 +35,19 @@ export const TweetDetailPane: React.FC<TweetDetailPaneProps> = ({
   onRequestDelete,
   onPreviewImage,
   onToast,
+  immersive = false,
 }) => {
+  const detailScrollRef = useRef<HTMLDivElement | null>(null);
+  const selectedTweetId = selectedTweet?.tweet_id;
   const classification = selectedTweet ? classifyTweet(selectedTweet) : null;
   const [localVideosMap, setLocalVideosMap] = useState<Record<string, LocalVideoStatus>>({});
+
+  // 仅当切换到不同文章（tweet_id 变化）时将右侧正文滚回顶部；同篇收藏或视频状态更新保持原地
+  useEffect(() => {
+    if (!selectedTweetId || !detailScrollRef.current) return;
+    detailScrollRef.current.scrollTop = 0;
+    detailScrollRef.current.scrollLeft = 0;
+  }, [selectedTweetId]);
 
   const mediaInfo = useMemo(
     () => (selectedTweet ? extractMedia(selectedTweet) : null),
@@ -111,10 +122,21 @@ export const TweetDetailPane: React.FC<TweetDetailPaneProps> = ({
     [selectedTweet, localVideosMap, handleVideoDownloaded, onToast]
   );
 
+  const resolvedArchivePath = selectedTweet
+    ? exportPath || `articles/${selectedTweet.author_username || 'tweet'}/${selectedTweet.tweet_id}/index.md`
+    : '';
+
   return (
-      <div className="studio-main">
+      <div ref={detailScrollRef} className="studio-main">
         {selectedTweet ? (
-          <div style={{ maxWidth: '720px', margin: '0 auto' }}>
+          <div
+            id="tweet-detail-inner"
+            style={{
+              maxWidth: immersive ? '860px' : '720px',
+              margin: '0 auto',
+              transition: 'max-width 0.16s ease',
+            }}
+          >
             {/* 博主与操作栏 */}
             <div
               style={{
@@ -232,10 +254,12 @@ export const TweetDetailPane: React.FC<TweetDetailPaneProps> = ({
                   <span>{isDetailLoading ? '⏳ 同步中...' : '🔄 同步全文'}</span>
                 </button>
                 <button
+                  id="btn-reveal-local-file"
+                  type="button"
                   className="secondary-button"
                   style={{ fontSize: '12px', whiteSpace: 'nowrap' }}
                   onClick={onRevealInFinder}
-                  title="在系统访达/资源管理器中高亮定位该推文的 Markdown 归档包 (index.md & 配图)"
+                  title={`在系统访达/资源管理器中定位本地文件\n${resolvedArchivePath}`}
                 >
                   <span>本地文件</span>
                 </button>
@@ -259,11 +283,12 @@ export const TweetDetailPane: React.FC<TweetDetailPaneProps> = ({
 
             {/* 互动数据胶囊与推文指标卡 */}
             <div
+              id="tweet-detail-stats"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '12px',
-                marginBottom: '14px',
+                marginBottom: '20px',
                 padding: '6px 12px',
                 background: 'var(--paper-sunken)',
                 borderRadius: '6px',
@@ -281,36 +306,6 @@ export const TweetDetailPane: React.FC<TweetDetailPaneProps> = ({
               <span style={{ marginLeft: 'auto', fontSize: '11px', color: 'var(--ink-faint)' }}>
                 ID: {selectedTweet.tweet_id}
               </span>
-            </div>
-
-            {/* 归档文件与路径看板 (§2.4) */}
-            <div
-              style={{
-                padding: '8px 12px',
-                background: 'var(--paper-sunken)',
-                border: '1px solid var(--line)',
-                borderRadius: '6px',
-                marginBottom: '18px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                fontSize: '12px',
-              }}
-            >
-              <div style={{ color: 'var(--ink-soft)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '520px' }}>
-                <span style={{ fontWeight: 600, color: 'var(--ink)' }}>📁 归档包: </span>
-                <code style={{ fontSize: '11.5px', color: 'var(--ink-faint)' }}>
-                  {exportPath || `articles/${selectedTweet.author_username || 'tweet'}/${selectedTweet.tweet_id}/index.md`}
-                </code>
-              </div>
-              <button
-                className="secondary-button"
-                style={{ fontSize: '11px', padding: '2px 8px', whiteSpace: 'nowrap' }}
-                onClick={onRevealInFinder}
-                title="在访达/资源管理器中显式定位"
-              >
-                <span>访达定位 ↗</span>
-              </button>
             </div>
 
             {/* 推文全文排版 (§2.2 保持换行与段落格式并渲染富文本可点击超链接) */}
@@ -578,34 +573,6 @@ export const TweetDetailPane: React.FC<TweetDetailPaneProps> = ({
                 </>
               );
             })()}
-
-            {/* 互动数据卡片 */}
-            <div className="surface" style={{ padding: '16px', background: 'var(--paper-sunken)', display: 'flex', justifyContent: 'space-around', textAlign: 'center' }}>
-              <div>
-                <div style={{ fontSize: '11px', color: 'var(--ink-faint)' }}>点赞</div>
-                <div id="tweet-stat-likes" style={{ fontSize: '18px', fontWeight: 700, color: 'var(--cinnabar)' }}>
-                  {selectedTweet.like_count.toLocaleString()}
-                </div>
-              </div>
-              <div>
-                <div style={{ fontSize: '11px', color: 'var(--ink-faint)' }}>转发</div>
-                <div id="tweet-stat-rts" style={{ fontSize: '18px', fontWeight: 700, color: 'var(--ink)' }}>
-                  {selectedTweet.retweet_count.toLocaleString()}
-                </div>
-              </div>
-              <div>
-                <div style={{ fontSize: '11px', color: 'var(--ink-faint)' }}>回复</div>
-                <div id="tweet-stat-replies" style={{ fontSize: '18px', fontWeight: 700, color: 'var(--ink-soft)' }}>
-                  {selectedTweet.reply_count || 0}
-                </div>
-              </div>
-              <div>
-                <div style={{ fontSize: '11px', color: 'var(--ink-faint)' }}>浏览量</div>
-                <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--ink-soft)' }}>
-                  {selectedTweet.view_count ? selectedTweet.view_count.toLocaleString() : '-'}
-                </div>
-              </div>
-            </div>
           </div>
         ) : (
           <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--ink-faint)' }}>

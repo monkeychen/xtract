@@ -40,7 +40,12 @@ describe('Real Electron Full-Stack GUI E2E (Zero xtractAPI Mock)', () => {
     '  - 本地数据库\n' +
     '  - 静态资源目录\n\n' +
     '- [x] 支持 GFM 表格\n' +
-    '- [ ] 后续支持语法高亮\n';
+    '- [ ] 后续支持语法高亮\n\n' +
+    Array.from(
+      { length: 10 },
+      (_, idx) =>
+        `Paragraph ${idx + 1}: Long-form local reading verification content ensuring the right detail pane reliably overflows vertically for scroll-reset testing.`
+    ).join('\n\n');
   const ARTICLE_BODY_B =
     '# Practical Agent CLI Contract Design\n\n' +
     'Single-layer verb commands paired with uniform JSON envelopes eliminate ambiguity for downstream automation pipelines and human operators alike. '.repeat(
@@ -203,6 +208,23 @@ describe('Real Electron Full-Stack GUI E2E (Zero xtractAPI Mock)', () => {
       env: childEnv,
     });
 
+    // 隔离 OS 原生窗口副作用：拦截 shell.showItemInFolder / openPath / openExternal，
+    // 防止 E2E 测试在宿主机桌面弹出访达（Finder）或浏览器窗口，同时记录调用参数供断言验证。
+    await electronApp.evaluate(({ shell }) => {
+      const calls: Array<{ fn: string; target: string }> = [];
+      (globalThis as any).__xtractE2eShellCalls = calls;
+      shell.showItemInFolder = (fullPath: string) => {
+        calls.push({ fn: 'showItemInFolder', target: fullPath });
+      };
+      shell.openPath = async (fullPath: string) => {
+        calls.push({ fn: 'openPath', target: fullPath });
+        return '';
+      };
+      shell.openExternal = async (url: string) => {
+        calls.push({ fn: 'openExternal', target: url });
+      };
+    });
+
     page = await electronApp.firstWindow();
     await page.waitForSelector('#feed-list-container', { timeout: 20_000 });
     await page.waitForSelector('#feed-list-container .feed-item', { timeout: 15_000 });
@@ -331,12 +353,84 @@ describe('Real Electron Full-Stack GUI E2E (Zero xtractAPI Mock)', () => {
     await expect(detail.locator('ul.tweet-markdown-list ul.tweet-markdown-list').count()).resolves.toBe(1);
     await expect(detail.locator('li.task-list-item input[type="checkbox"]').count()).resolves.toBe(2);
 
-    // 点击详情页「☆ 收藏」按钮
-    await page.click('#btn-toggle-bookmark');
+    // v0.2.4 F29: 详情区已去除重复的「📁 归档包」横幅与底部 4 列互动大卡片，保留顶部紧凑按钮与指标胶囊
+    await expect(page.locator('#btn-reveal-local-file').isVisible()).resolves.toBe(true);
+    await expect(page.locator('#btn-reveal-local-file').getAttribute('title')).resolves.toContain('300001');
+    await expect(page.locator('#tweet-detail-stats').isVisible()).resolves.toBe(true);
+    await expect(page.locator('#tweet-stat-likes').count()).resolves.toBe(0);
+    await expect(page.locator('.studio-main', { hasText: '📁 归档包:' }).count()).resolves.toBe(0);
+
+    // v0.2.4 F28: 先将右侧正文向下滚动，验证同篇收藏不回顶、切换到另一篇文章时自动回顶
+    const scrolledTop = await page.evaluate(() => {
+      const main = document.querySelector('.studio-main') as HTMLElement | null;
+      if (!main) return -1;
+      main.scrollTop = 260;
+      return main.scrollTop;
+    });
+    expect(scrolledTop).toBeGreaterThanOrEqual(150);
+
+    // 点击左侧当前文章的收藏星标（触发同一篇文章对象更新，且不触碰右侧滚动容器 -> 不应把滚动条重置回顶部）
+    await aliceItem.locator('.tweet-bookmark-btn').click();
     await page.waitForFunction(() =>
       document.querySelector('#btn-toggle-bookmark')?.textContent?.includes('已收藏')
     );
     await expect(page.locator('#masthead-bookmark-count').textContent()).resolves.toBe('1');
+    const scrollAfterBookmark = await page.evaluate(
+      () => (document.querySelector('.studio-main') as HTMLElement | null)?.scrollTop ?? -1
+    );
+    expect(scrollAfterBookmark).toBeGreaterThanOrEqual(150);
+
+    // 切换到左侧另一篇文章（Bob Builder / 300002）-> 右侧正文必须自动回到顶部 (scrollTop === 0)
+    await page.locator('#feed-list-container .feed-item', { hasText: 'Bob Builder' }).click();
+    await page.waitForFunction(() =>
+      document.querySelector('#tweet-detail-text')?.textContent?.includes('protocol-level interception')
+    );
+    const scrollAfterSwitch = await page.evaluate(
+      () => (document.querySelector('.studio-main') as HTMLElement | null)?.scrollTop ?? -1
+    );
+    expect(scrollAfterSwitch).toBe(0);
+
+    // v0.2.4 F30: 侧边栏一键隐藏进入沉浸阅读（正文放宽至 860px）与展开恢复，以及拖拽调宽 + 双击复位
+    await page.click('#btn-toggle-sidebar');
+    await expect(page.locator('#feed-list-container').count()).resolves.toBe(0);
+    await expect(page.locator('#sidebar-resizer').count()).resolves.toBe(0);
+    await page.waitForFunction(
+      () => getComputedStyle(document.querySelector('#tweet-detail-inner') as HTMLElement).maxWidth === '860px'
+    );
+    const collapsedStorage = await page.evaluate(() =>
+      window.localStorage.getItem('xtract:studio:sidebarCollapsed')
+    );
+    expect(collapsedStorage).toBe('true');
+
+    await page.click('#btn-toggle-sidebar');
+    await page.waitForSelector('#feed-list-container');
+    await expect(page.locator('#sidebar-resizer').isVisible()).resolves.toBe(true);
+    await page.waitForFunction(
+      () => getComputedStyle(document.querySelector('#tweet-detail-inner') as HTMLElement).maxWidth === '720px'
+    );
+
+    const resizerBox = await page.locator('#sidebar-resizer').boundingBox();
+    expect(resizerBox).not.toBeNull();
+    if (resizerBox) {
+      const startX = resizerBox.x + resizerBox.width / 2;
+      const startY = resizerBox.y + resizerBox.height / 2;
+      await page.mouse.move(startX, startY);
+      await page.mouse.down();
+      await page.mouse.move(startX + 80, startY, { steps: 5 });
+      await page.mouse.up();
+    }
+    const resizedWidth = await page.evaluate(() =>
+      Number(window.localStorage.getItem('xtract:studio:sidebarWidth') || '0')
+    );
+    expect(resizedWidth).toBeGreaterThanOrEqual(440);
+    expect(resizedWidth).toBeLessThanOrEqual(480);
+
+    // 双击分隔线复位默认 380px
+    await page.locator('#sidebar-resizer').dblclick();
+    const resetWidth = await page.evaluate(() =>
+      Number(window.localStorage.getItem('xtract:studio:sidebarWidth') || '0')
+    );
+    expect(resetWidth).toBe(380);
 
     // 点击右上角全局「★ 收藏」进入专属收藏视图
     await page.click('#btn-masthead-bookmarks');

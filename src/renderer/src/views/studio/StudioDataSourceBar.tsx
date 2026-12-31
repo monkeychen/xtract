@@ -1,4 +1,5 @@
 import React from 'react';
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import type { XListInfo } from '../../types.js';
 import {
   extractTweetIdFromQuery,
@@ -35,6 +36,8 @@ export interface StudioDataSourceBarProps {
   onReloadSearch: (query: string) => void;
   onReloadUser: (handle: string) => void;
   onReloadList: (cleanListId: string) => void;
+  sidebarCollapsed: boolean;
+  onToggleSidebar: () => void;
 }
 
 /**
@@ -51,6 +54,7 @@ export const StudioDataSourceBar: React.FC<StudioDataSourceBarProps> = ({
   onCrawlLimitChange, onMinLikesChange, onOpenMenuChange,
   onSelectedListChange, onCustomListIdChange,
   onReloadSearch, onReloadUser, onReloadList,
+  sidebarCollapsed, onToggleSidebar,
 }) => (
     <div
       style={{
@@ -64,8 +68,20 @@ export const StudioDataSourceBar: React.FC<StudioDataSourceBarProps> = ({
         minHeight: '54px',
       }}
     >
-      {/* 左侧：数据源分段切换（顺序：关注流 → 推荐流 → 博主追踪 → X 列表 → 全网搜索） */}
-      <div id="studio-source-chips" style={{ display: 'flex', gap: '5px', flexShrink: 0 }}>
+      {/* 左侧：侧栏折叠开关 + 数据源分段切换（顺序：关注流 → 推荐流 → 博主追踪 → X 列表 → 全网搜索） */}
+      <div id="studio-source-chips" style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+        <button
+          id="btn-toggle-sidebar"
+          type="button"
+          className={`sidebar-toggle-btn ${sidebarCollapsed ? 'active' : ''}`}
+          onClick={onToggleSidebar}
+          aria-pressed={sidebarCollapsed}
+          aria-label={sidebarCollapsed ? '展开文章列表侧边栏' : '隐藏文章列表侧边栏'}
+          title={sidebarCollapsed ? '展开侧边栏 (⌘\\)' : '隐藏侧边栏 (⌘\\)'}
+        >
+          {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+        </button>
+        <span className="source-bar-divider" aria-hidden="true" />
         <div
           id="chip-source-following"
           className={`fmt-chip ${dataSource === 'following' ? 'active' : ''}`}

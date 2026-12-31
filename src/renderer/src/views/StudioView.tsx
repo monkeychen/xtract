@@ -1,10 +1,18 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useStudioData } from './studio/useStudioData.js';
 import { StudioDataSourceBar } from './studio/StudioDataSourceBar.js';
 import { TweetListPane } from './studio/TweetListPane.js';
 import { TweetDetailPane } from './studio/TweetDetailPane.js';
 import { BatchActionBar, BatchDeleteDialog, BatchExportDialog, DeleteDialog } from './studio/BatchActions.js';
 import { ImageLightbox } from './studio/ImageLightbox.js';
+import {
+  DEFAULT_SIDEBAR_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+  MAX_SIDEBAR_WIDTH,
+  SIDEBAR_WIDTH_STORAGE_KEY,
+  SIDEBAR_COLLAPSED_STORAGE_KEY,
+  clampSidebarWidth,
+} from './studio/logic.js';
 
 interface StudioViewProps {
   initialSearchQuery?: string;
@@ -48,6 +56,124 @@ export const StudioView: React.FC<StudioViewProps> = ({
     onExitBookmarksView,
     onBookmarkedCountChange,
   });
+
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    try {
+      const saved = window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY);
+      if (saved) {
+        return clampSidebarWidth(Number(saved));
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_SIDEBAR_WIDTH;
+  });
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const [isResizingSidebar, setIsResizingSidebar] = useState(false);
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280
+  );
+
+  const effectiveSidebarWidth = clampSidebarWidth(sidebarWidth, viewportWidth);
+
+  const persistSidebarWidth = useCallback((width: number) => {
+    try {
+      window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(width));
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const toggleSidebarCollapsed = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const handleResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key === '\\') {
+        e.preventDefault();
+        toggleSidebarCollapsed();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [toggleSidebarCollapsed]);
+
+  const handleStartResize = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startWidth = effectiveSidebarWidth;
+      let latestWidth = startWidth;
+
+      setIsResizingSidebar(true);
+      document.body.classList.add('resizing-sidebar');
+
+      const onMove = (ev: PointerEvent) => {
+        latestWidth = clampSidebarWidth(startWidth + (ev.clientX - startX), window.innerWidth);
+        setSidebarWidth(latestWidth);
+      };
+
+      const onEnd = () => {
+        setIsResizingSidebar(false);
+        document.body.classList.remove('resizing-sidebar');
+        persistSidebarWidth(latestWidth);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onEnd);
+        window.removeEventListener('pointercancel', onEnd);
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onEnd);
+      window.addEventListener('pointercancel', onEnd);
+    },
+    [effectiveSidebarWidth, persistSidebarWidth]
+  );
+
+  const handleResetSidebarWidth = useCallback(() => {
+    setSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
+    persistSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
+  }, [persistSidebarWidth]);
+
+  const handleResizerKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      let next: number | null = null;
+      if (e.key === 'ArrowLeft') next = clampSidebarWidth(effectiveSidebarWidth - 16, viewportWidth);
+      else if (e.key === 'ArrowRight') next = clampSidebarWidth(effectiveSidebarWidth + 16, viewportWidth);
+      else if (e.key === 'Home') next = MIN_SIDEBAR_WIDTH;
+      else if (e.key === 'End') next = clampSidebarWidth(MAX_SIDEBAR_WIDTH, viewportWidth);
+      else if (e.key === 'Enter') next = DEFAULT_SIDEBAR_WIDTH;
+
+      if (next !== null) {
+        e.preventDefault();
+        setSidebarWidth(next);
+        persistSidebarWidth(next);
+      }
+    },
+    [effectiveSidebarWidth, viewportWidth, persistSidebarWidth]
+  );
 
   return (
     <main id="view-studio" className="view-container active">
@@ -108,40 +234,69 @@ export const StudioView: React.FC<StudioViewProps> = ({
         onReloadSearch={(q) => loadLocalTweets(50, 'search', false, q)}
         onReloadUser={(h) => loadLocalTweets(50, 'user', false, undefined, h)}
         onReloadList={(cleanId) => loadLocalTweets(50, 'lists', false, undefined, undefined, cleanId)}
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={toggleSidebarCollapsed}
       />
 
-      {/* Master-Detail 双栏工作台 */}
-      <div className="studio-layout">
-        <TweetListPane
-          tweets={tweets}
-          filteredTweets={filteredTweets}
-          totalDbCount={totalDbCount}
-          selectedTweet={selectedTweet}
-          checkedIds={checkedIds}
-          allChecked={allChecked}
-          dataSource={dataSource}
-          streamFilter={streamFilter}
-          searchQuery={searchQuery}
-          userHandle={userHandle}
-          sortBy={sortBy}
-          contentTypeFilter={contentTypeFilter}
-          isLoading={isLoading}
-          crawlProgress={crawlProgress}
-          onSortByChange={handleSortByChange}
-          onContentTypeFilterChange={handleContentTypeFilterChange}
-          onSelectTweet={handleSelectTweet}
-          onToggleBookmark={handleToggleBookmark}
-          onToggleCheck={toggleCheck}
-          onToggleSelectAll={handleToggleSelectAll}
-          onLoadMore={handleLoadMore}
-          onCrawl={handleCrawl}
-        />
+      {/* Master-Detail 双栏工作台（支持拖拽调宽与一键隐藏进入沉浸阅读） */}
+      <div
+        className={`studio-layout ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}
+        style={
+          sidebarCollapsed
+            ? undefined
+            : ({ '--sidebar-width': `${effectiveSidebarWidth}px` } as React.CSSProperties)
+        }
+      >
+        {!sidebarCollapsed && (
+          <>
+            <TweetListPane
+              tweets={tweets}
+              filteredTweets={filteredTweets}
+              totalDbCount={totalDbCount}
+              selectedTweet={selectedTweet}
+              checkedIds={checkedIds}
+              allChecked={allChecked}
+              dataSource={dataSource}
+              streamFilter={streamFilter}
+              searchQuery={searchQuery}
+              userHandle={userHandle}
+              sortBy={sortBy}
+              contentTypeFilter={contentTypeFilter}
+              isLoading={isLoading}
+              crawlProgress={crawlProgress}
+              onSortByChange={handleSortByChange}
+              onContentTypeFilterChange={handleContentTypeFilterChange}
+              onSelectTweet={handleSelectTweet}
+              onToggleBookmark={handleToggleBookmark}
+              onToggleCheck={toggleCheck}
+              onToggleSelectAll={handleToggleSelectAll}
+              onLoadMore={handleLoadMore}
+              onCrawl={handleCrawl}
+            />
+            <div
+              id="sidebar-resizer"
+              className={`studio-sidebar-resizer ${isResizingSidebar ? 'dragging' : ''}`}
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="调整左侧文章列表宽度"
+              aria-valuemin={MIN_SIDEBAR_WIDTH}
+              aria-valuemax={clampSidebarWidth(MAX_SIDEBAR_WIDTH, viewportWidth)}
+              aria-valuenow={effectiveSidebarWidth}
+              tabIndex={0}
+              title="拖拽调整侧栏宽度，双击复位默认宽度"
+              onPointerDown={handleStartResize}
+              onDoubleClick={handleResetSidebarWidth}
+              onKeyDown={handleResizerKeyDown}
+            />
+          </>
+        )}
 
         {/* 右栏：自包含研读卡片 (Detail §2.2 & §2.4) */}
         <TweetDetailPane
           selectedTweet={selectedTweet}
           isDetailLoading={isDetailLoading}
           exportPath={exportPath || ''}
+          immersive={sidebarCollapsed}
           onOpenInX={handleOpenInX}
           onRevealInFinder={handleRevealInFinder}
           onForceRefresh={handleForceRefreshTweet}

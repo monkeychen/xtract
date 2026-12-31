@@ -449,3 +449,26 @@ export function resetStudioOverlays(setters: StudioOverlaySetters): void {
   setters.setBatchExportDialogOpen(false);
   setters.setPreviewImage(null);
 }
+
+// ============================================================================
+// 侧边栏宽度与折叠持久化约束 (v0.2.4)
+// ============================================================================
+
+export const DEFAULT_SIDEBAR_WIDTH = 380;
+export const MIN_SIDEBAR_WIDTH = 280;
+export const MAX_SIDEBAR_WIDTH = 560;
+export const SIDEBAR_WIDTH_STORAGE_KEY = 'xtract:studio:sidebarWidth';
+export const SIDEBAR_COLLAPSED_STORAGE_KEY = 'xtract:studio:sidebarCollapsed';
+
+/**
+ * 将目标侧栏宽度钳制在安全范围内：
+ * 下限 280px（确保筛选工具条不挤爆），上限 min(560px, floor(containerWidth * 0.5))。
+ */
+export function clampSidebarWidth(rawWidth: number, containerWidth?: number): number {
+  if (!Number.isFinite(rawWidth)) return DEFAULT_SIDEBAR_WIDTH;
+  const dynamicMax =
+    containerWidth && Number.isFinite(containerWidth) && containerWidth > 0
+      ? Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, Math.floor(containerWidth * 0.5)))
+      : MAX_SIDEBAR_WIDTH;
+  return Math.round(Math.min(dynamicMax, Math.max(MIN_SIDEBAR_WIDTH, rawWidth)));
+}

@@ -107,7 +107,7 @@ xtract/
 每一次迭代交付前，必须主动在本地全量跑通六道门禁。**统一入口是一条命令**：
 
 ```bash
-pnpm verify     # 依次执行：pnpm lint && pnpm test && tsc --noEmit && pnpm build && pnpm test:electron && pnpm package:dir && pnpm smoke
+pnpm verify     # 依次执行：pnpm lint && pnpm test && tsc --noEmit && pnpm build && pnpm test:electron && pnpm package:dir && pnpm smoke && pnpm package:clean
 ```
 
 任一环节失败即中断并返回非零退出码。六道门禁的明细：

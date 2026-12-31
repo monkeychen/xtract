@@ -647,11 +647,14 @@ describe('GUI Workbench Renderer UI Contract E2E (Vite + Chrome)', () => {
     await page.locator('.feed-item').first().click();
     await page.waitForTimeout(300);
 
-    // Detail view should render buttons
+    // Detail view should render compact header buttons without redundant archive banner or bottom stats card
     expect(await page.locator('button', { hasText: '在 X 打开 ↗' }).isVisible()).toBe(true);
-    expect(await page.locator('button', { hasText: '访达定位 ↗' }).first().isVisible()).toBe(true);
+    expect(await page.locator('#btn-reveal-local-file').isVisible()).toBe(true);
     expect(await page.locator('button', { hasText: '🔄 同步全文' }).isVisible()).toBe(true);
     expect(await page.locator('.studio-main button', { hasText: '删除' }).isVisible()).toBe(true);
+    expect(await page.locator('#tweet-detail-stats').isVisible()).toBe(true);
+    expect(await page.locator('#tweet-stat-likes').count()).toBe(0);
+    expect(await page.locator('button', { hasText: '访达定位 ↗' }).count()).toBe(0);
 
     // 1. Click '在 X 打开 ↗' -> must open official tweet status URL, NOT external blog URL
     await page.locator('button', { hasText: '在 X 打开 ↗' }).click();
@@ -661,8 +664,8 @@ describe('GUI Workbench Renderer UI Contract E2E (Vite + Chrome)', () => {
     );
     expect(lastOpenedUrl).toMatch(/^https:\/\/x\.com\/[^/]+\/status\/\d+$/);
 
-    // 2. Click '访达定位 ↗' -> must reveal Page Bundle index.md
-    await page.locator('button', { hasText: '访达定位 ↗' }).first().click();
+    // 2. Click '本地文件' -> must reveal Page Bundle index.md
+    await page.locator('#btn-reveal-local-file').click();
     await page.waitForTimeout(400);
     const lastRevealed = await page.evaluate(
       () => (window as any).__recordedCalls.revealedPaths.slice(-1)[0]

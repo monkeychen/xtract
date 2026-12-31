@@ -1,6 +1,6 @@
 {
   "name": "xtract",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "packageManager": "pnpm@12.6.0",
   "description": "Production-grade X (Twitter) intelligence radar & AI digest.",
   "main": "dist-electron/main/index.js",
@@ -21,7 +21,7 @@
     "lint": "eslint .",
     "format": "prettier --write \"src/**/*.{ts,tsx}\" \"tests/**/*.ts\" \"scripts/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx}\" \"tests/**/*.ts\" \"scripts/**/*.ts\"",
-    "verify": "pnpm lint && pnpm test && tsc --noEmit && pnpm build && pnpm test:electron && pnpm package:dir && pnpm smoke"
+    "verify": "pnpm lint && pnpm test && tsc --noEmit && pnpm build && pnpm test:electron && pnpm package:dir && pnpm smoke && pnpm package:clean"
   },
   "keywords": [
     "twitter",
