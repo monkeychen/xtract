@@ -1,6 +1,6 @@
 # 🗞️ Xtract - X (Twitter) Intelligence Radar & AI Digest
 
-[![Version](https://img.shields.io/badge/version-0.2.2-informational.svg)](docs/prd/README.md)
+[![Version](https://img.shields.io/badge/version-0.2.4-informational.svg)](docs/prd/README.md)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-brightgreen.svg)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue.svg)](https://www.typescriptlang.org/)
@@ -17,7 +17,7 @@
 
 同一套代码提供两种运行形态：
 
-- **桌面工作台**（Electron）：无参启动即唤出「XTRACT 情报工作台」——五维情报源切换（关注流 / 推荐流 / 博主追踪 / X 列表 / 全网搜索）、单行类型筛选与四维排序、长文沉浸阅读、视频流式在线播放与本地离线下载；
+- **桌面工作台**（Electron）：无参启动即唤出「XTRACT 情报工作台」——五维情报源切换（关注流 / 推荐流 / 博主追踪 / X 列表 / 全网搜索）、单行类型筛选与四维排序、可拖拽调宽/一键折叠侧栏的沉浸阅读（完整 CommonMark + GFM 表格、围栏代码块一键复制与嵌套列表）、视频流式在线播放与本地离线下载；
 - **Headless CLI**：带参启动，stdout 输出标准 JSON，可直接接入终端管道与下游 Agent。
 
 | 情报工作台 | 设置中心 |
@@ -30,6 +30,7 @@
 | **五维情报源** | 关注流 / 推荐流 (For You) / 博主追踪 / X 列表 / 全网搜索，协议级与存储级严格隔离互不串台 |
 | **高信噪比筛选与排序** | 点赞门槛 + 拉取内容类型多选（默认仅抓 X Article）+ 侧栏单行类型筛选（专栏/长推/短推）与四维排序（发布/抓取/点赞/浏览） |
 | **采集与资产解耦** | 推文先落 SQLite 主键去重，再按需离线归档、导出至 Obsidian/NotebookLM 或供下游 Agent 消费 |
+| **完整 GFM 沉浸阅读** | 详情页完整支持 GFM 表格、围栏代码块（语言角标 + 一键复制）、嵌套列表与任务清单；侧栏支持 `280–560px` 拖拽调宽（双击复位）与一键/`⌘\` 隐藏（正文自动扩宽至 `860px`），切换文章自动回顶 |
 | **自包含归档与本地视频** | 导出为 `articles/{作者}/{推文ID}/index.md` + `images/` + `videos/`，支持按需流式下载 MP4 与 `xtract-media://` 离线秒播 |
 | **预置 7 大模型底座** | 内置 Gemini / OpenAI / DeepSeek / 千问 / 智谱 / MiniMax / Kimi 统一驱动与设置页配置（双轨认证：API-Key / 账号订阅免 Key），为后续 AI 能力提供统一基建 |
 
@@ -179,7 +180,7 @@ CLI 输出的提示里会直接打印当前可用的完整命令，复制即可�
 | [docs/detailed_design.md](docs/detailed_design.md) | 详细设计：接口契约、防抖状态机、免 Token 会话捕获、模型端点字典 |
 | [docs/vibe-coding-log.md](docs/vibe-coding-log.md) | 开发演进复盘与真实踩坑记录 |
 | [docs/design-system.md](docs/design-system.md) | 暖色编辑杂志风 UI 设计系统（可移植到其他项目） |
-| [docs/prd/](docs/prd/) | 版本化产品需求与归档索引（最新 v0.2.0） |
+| [docs/prd/](docs/prd/) | 版本化产品需求与归档索引（最新 v0.2.4） |
 
 参与开发前，请先阅读 [CLAUDE.md](CLAUDE.md)（工程宪法与 AI 协同基线）。
 
@@ -188,21 +189,27 @@ CLI 输出的提示里会直接打印当前可用的完整命令，复制即可�
 ## 开发与质量门禁
 
 ```bash
-pnpm verify          # 一键门禁：lint + test + tsc + build + 真实 Electron E2E + 打包 smoke
+pnpm verify          # 一键门禁：lint + test + tsc + build + 真实 Electron E2E + 打包 smoke + 自动清理临时产物
 ```
 
 门禁明细：
 
 ```bash
 pnpm lint            # 代码风格门禁
-pnpm test            # 单元 + 集成 + CLI E2E + UI 契约 E2E（35 个文件 / 452 项）
+pnpm test            # 单元 + 集成 + CLI E2E + UI 契约 E2E（36 个文件 / 464 项）
 npx tsc --noEmit     # 静态类型门禁
 pnpm build           # 生产构建门禁（vite + Electron 主进程/预加载编译）
 pnpm test:electron   # 真实 Electron 全栈 GUI E2E（零 xtractAPI mock，5 条真实 SQLite/磁盘闭环）
-pnpm package:dir && pnpm smoke  # 打包门禁：对真实 Xtract.app 产物验证 GUI/CLI 三种启动形态
+pnpm package:dir && pnpm smoke && pnpm package:clean  # 打包门禁：验证 GUI/CLI 三种启动形态后自动清理临时目录
 ```
 
-全部门禁全绿方可交付。当前覆盖 **457 项自动化用例**（36 个测试文件），含 **5 条真实 Electron 进程全栈 E2E**、**27 条 Renderer UI 契约 E2E** 与 **10 条 v0.2.0 CLI E2E 流程**。
+本地双平台构建（无远程 CI/CD，发版流程见 [docs/operations.md](docs/operations.md#10-发版流程-release-process)）：
+
+```bash
+pnpm package:all     # 产出 release/Xtract-<版本>-arm64.dmg 与 release/Xtract-Setup-<版本>.exe
+```
+
+全部门禁全绿方可交付。当前覆盖 **469 项自动化用例**（37 个测试文件），含 **5 条真实 Electron 进程全栈 E2E**、**27 条 Renderer UI 契约 E2E** 与 **10 条 v0.2.0 CLI E2E 流程**。
 
 ---
 

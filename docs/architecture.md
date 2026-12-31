@@ -1,8 +1,8 @@
 # Xtract 系统总体架构设计文档 (System Architecture Document)
 
-> **文档修订**：r4（本文档自身修订号，与产品版本相互独立）  
-> **对齐产品版本**：v0.2.2  
-> **更新时间**：2026-12-29  
+> **文档修订**：r5（本文档自身修订号，与产品版本相互独立）  
+> **对齐产品版本**：v0.2.4  
+> **更新时间**：2026-12-31  
 > **项目定位**：Xtract - 基于纯 HTTP SSR 秒级直取与 Electron 内置隐藏窗口协议层拦截的高保真 X（Twitter）全景情报采集、本地离线归档与多大模型底座系统。
 
 ---
@@ -34,7 +34,7 @@
 ```mermaid
 flowchart TD
     subgraph UI ["1. 交互与展示层 (Presentation Layer)"]
-        STUDIO_UI["XTRACT 情报工作台 (StudioView)\n五维源切换 / 单行类型筛选与四维排序 / 离线与在线视频播放 / 原生 TweetMarkdown 专栏排版 / 精选收藏 / 设置中心\n(views/studio/ 下按职责拆分为纯函数层 + 编排 hook + 6 个展示组件)"]
+        STUDIO_UI["XTRACT 情报工作台 (StudioView)\n五维源切换 / 可调宽与可折叠侧栏 / 单行类型筛选与四维排序 / 切文回顶与精简详情区 / CommonMark+GFM 专栏排版 / 离线与在线视频播放 / 精选收藏 / 设置中心"]
         CLI["src/main/cli/ (v0.2.0 单层动词 CLI & 统一 JSON 契约)"]
         AUTH_UI["浏览器登录态导入 (macOS Chrome Cookie 解密 / 手动凭据)"]
         MD_VIEW["Page Bundle 离线推文文档与双模式批量导出"]
@@ -81,7 +81,7 @@ flowchart TD
 
 | 架构层级 | 核心模块 | 职责与边界 |
 | :--- | :--- | :--- |
-| **1. 交互与展示层** | `src/renderer/src/views/StudioView.tsx`（纯布局容器）<br>`src/renderer/src/views/studio/`（9 个职责单一模块）<br>`src/main/cli/`（8 个单层动词模块） | **GUI 核心**：情报工作台（StudioView）收敛关注流、推荐流、博主追踪、X 列表、全网搜索五维情报，侧栏集成单行 38px 内容类型筛选与四维排序下拉工具条，顶部提供全局「★ 收藏」与「⚙️ 设置」入口。<br>**CLI 双模**：通过 `src/main/index.ts` 分发至 `src/main/cli/`，面向终端与 Agent 提供统一 `{ ok, data } / { ok, error }` JSON 管道。 |
+| **1. 交互与展示层** | `src/renderer/src/views/StudioView.tsx`（双栏布局与侧栏调宽/折叠控制）<br>`src/renderer/src/views/studio/`（9 个职责单一模块）<br>`src/renderer/src/components/TweetMarkdown.tsx`（CommonMark + GFM 渲染器）<br>`src/main/cli/`（8 个单层动词模块） | **GUI 核心**：情报工作台（StudioView）收敛关注流、推荐流、博主追踪、X 列表、全网搜索五维情报；左侧栏支持 `280–560px` 拖拽调宽（双击复位）与一键/`⌘\` 隐藏沉浸阅读（正文扩至 `860px`），切换文章自动回顶；详情区精简为「作者与操作栏（含 `本地文件` 路径 tooltip）→ 紧凑互动胶囊 → 完整 GFM 正文」；顶部提供全局「★ 收藏」与「⚙️ 设置」入口。<br>**CLI 双模**：通过 `src/main/index.ts` 分发至 `src/main/cli/`，面向终端与 Agent 提供统一 `{ ok, data } / { ok, error }` JSON 管道。 |
 | **2. 业务编排层** | `src/main/pipeline/index.ts` | 串联五维采集入库、内容类型过滤（`FETCH_CONTENT_TYPES`）、严格数量约束（`--limit` 截断与提前退出）、缺全文静默补齐与独立/合并双模式批量导出。 |
 | **3. 数据拦截层** | `src/main/client/index.ts`<br>`src/main/client/hidden-browser.ts`<br>`src/main/client/parser.ts` | **双轨零弹窗采集**：单推 / X Article 通过 `undici.fetch` 纯 HTTP SSR 直取（~1s）；全量时间线在 Electron 运行时复用内置隐藏窗口 `BrowserWindow({ show: false })` + CDP Network（零弹窗、零外部 Chrome 进程，纯 Node 开发态回退 Playwright）。协议层严格隔离 `HomeLatestTimeline*`（关注流）与 `HomeTimeline*`（推荐流），全面兼容 `x-web` `data-graphql-request-stream` 与 `$_TSR` 载荷。 |
 | **4. 模型驱动底座** | `src/main/llm/index.ts` | 屏蔽国内外 7 大厂商协议差异，提供长思维链（`reasoning_effort: "high"`）与 SSE 流式能力，与设置中心配置持久化联动，为后续版本 AI 能力提供统一底层支撑。 |
