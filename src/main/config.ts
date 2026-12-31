@@ -155,9 +155,20 @@ export class Config {
    * 3. 在开发态若工程根目录存在 .env 则同步更新
    */
   static savePersistentConfig(updates: Record<string, string>): void {
+    const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
+    const defaultRoot = path.join(os.homedir(), 'Documents', 'Xtract');
+    const defaultEnv = path.join(defaultRoot, 'config.env');
+    const targetFile = this.CONFIG_ENV_PATH;
+
+    // 严禁任何测试在未配置隔离 XTRACT_STORAGE_ROOT 时回落改写宿主用户真实的 ~/Documents/Xtract/config.env
+    if (isTest && path.resolve(targetFile) === path.resolve(defaultEnv)) {
+      throw new Error(
+        `测试环境禁止写入宿主默认配置 ${defaultEnv}，请先将 XTRACT_STORAGE_ROOT 指向隔离临时目录。`
+      );
+    }
+
     this.ensureDirectories();
 
-    const targetFile = this.CONFIG_ENV_PATH;
     let content = '';
     if (fs.existsSync(targetFile)) {
       try {
@@ -188,11 +199,7 @@ export class Config {
       process.stderr.write(`⚠️ 写入持久化配置 ${targetFile} 失败: ${err}\n`);
     }
 
-    const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
-
     // 若非默认根目录，在默认根目录中写入/清理引导指针 (测试环境下不写入宿主目录)
-    const defaultRoot = path.join(os.homedir(), 'Documents', 'Xtract');
-    const defaultEnv = path.join(defaultRoot, 'config.env');
     if (!isTest && updates.XTRACT_STORAGE_ROOT !== undefined) {
       const customRoot = updates.XTRACT_STORAGE_ROOT.trim();
       if (customRoot && targetFile !== defaultEnv) {

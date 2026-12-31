@@ -29,6 +29,7 @@ status: approved
 - 修复推文详情页将 GFM Markdown 表格直接渲染为原始 `| --- |` 文本段的缺陷。
 - 修复围栏代码块内编号行（如 `1. ...`）被误解析为有序列表、嵌套子列表缩进被抹平，以及 `\\n` 规整误伤代码块/行内代码转义字符的问题。
 - 修复单段式 X Article「核心摘要 / 提要」卡片标题与正文粘连重复渲染、以及长中文段落被误判为节次标题的问题。
+- 修复 `tests/ipc.test.ts` 在测试收尾传 `XTRACT_STORAGE_ROOT: ''` 导致每次本地发版执行 `pnpm verify` 时静默改写宿主机真实 `~/Documents/Xtract/config.env`（把用户已选的 `FETCH_CONTENT_TYPES=article,note` 重置回默认 `article`）的缺陷，并在 `Config.savePersistentConfig()` 中新增测试环境宿主默认配置写入硬防线。
 
 ### Removed
 - 移除不再被生产代码使用的历史辅助函数 `renderInlineMarkdown`（约 155 行死代码），其覆盖的链接、裸 URL 与 `t.co` 解绑行为已完整并入 `TweetMarkdown` 真实组件单测。
@@ -53,13 +54,13 @@ status: approved
 | 门禁 | 命令 | 结果 |
 | :--- | :--- | :--- |
 | 1. 代码风格 | `pnpm lint` | ✅ 0 Error（15 存量 warning） |
-| 2. 单元/集成/CLI & UI 契约 E2E | `pnpm test` | ✅ **35/35 文件、458/458 用例通过（100%）** |
+| 2. 单元/集成/CLI & UI 契约 E2E | `pnpm test` | ✅ **35/35 文件、459/459 用例通过（100%）** |
 | 3. 静态类型 | `tsc --noEmit` | ✅ 0 Error |
 | 4. 生产构建 | `pnpm build` | ✅ 0 Error |
-| 5. 真实 Electron 全栈 E2E | `pnpm test:electron` | ✅ **1/1 文件、5/5 真实跨进程流程通过（2.68s）** |
+| 5. 真实 Electron 全栈 E2E | `pnpm test:electron` | ✅ **1/1 文件、5/5 真实跨进程流程通过（4.73s）** |
 | 6. 打包产物 Smoke | `pnpm package:dir && pnpm smoke` | ✅ **4/4 通过（`--version` = `0.2.3`）** |
 
-**总计**：**36 个测试文件、463 项自动化用例 + 4 项打包 Smoke，100% 通过，0 Failed。**
+**总计**：**36 个测试文件、464 项自动化用例 + 4 项打包 Smoke，100% 通过，0 Failed。**
 
 ---
 
@@ -73,7 +74,7 @@ status: approved
 
 ## 交付检查单
 
-- [x] 全量自动化测试通过（36 文件 / 463 用例 + 4 项打包 Smoke，含真实 Electron E2E）
+- [x] 全量自动化测试通过（36 文件 / 464 用例 + 4 项打包 Smoke，含真实 Electron E2E）
 - [x] M1 Spec 验收记录经人工确认
 - [x] release 文档状态置为 `approved`
 - [x] 本版全部文档（PRD / Spec / Prototype / Release）整组归档至 `docs/archive/v0.2.3/`

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -79,5 +79,18 @@ describe('savePersistentConfig 写入去重', () => {
   it('should keep values that contain regex-significant characters intact', () => {
     Config.savePersistentConfig({ X_AUTH_TOKEN: 'a.b*c+d' });
     expect(read()).toContain('X_AUTH_TOKEN=a.b*c+d');
+  });
+
+  it('MUST refuse writing to host default ~/Documents/Xtract/config.env in test environment without isolated XTRACT_STORAGE_ROOT', () => {
+    delete process.env.XTRACT_STORAGE_ROOT;
+    const writeSpy = vi.spyOn(fs, 'writeFileSync').mockImplementation(() => {});
+    try {
+      expect(() =>
+        Config.savePersistentConfig({ FETCH_CONTENT_TYPES: 'article' })
+      ).toThrow(/XTRACT_STORAGE_ROOT|测试环境禁止写入宿主默认/);
+      expect(writeSpy).not.toHaveBeenCalled();
+    } finally {
+      writeSpy.mockRestore();
+    }
   });
 });
