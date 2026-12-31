@@ -37,8 +37,9 @@ status: approved
 
 ## 3. 交付物清单与获取方式
 
-- macOS (Apple Silicon)：`Xtract-0.2.3-arm64.dmg`（`pnpm package:mac` 或推 tag 后 GitHub Releases）
-- Windows (x64)：`Xtract-Setup-0.2.3.exe`（`pnpm package:win` 或推 tag 后 GitHub Releases）
+本仓库无远程 CI/CD，统一本地双平台构建（`pnpm package:all`）并通过 `gh release create` 本地发版：
+- macOS (Apple Silicon)：`release/Xtract-0.2.3-arm64.dmg`（`pnpm package:mac` 或 `pnpm package:all`）
+- Windows (x64)：`release/Xtract-Setup-0.2.3.exe`（`pnpm package:win` 或 `pnpm package:all`）
 - CLI / GUI 单二进制双模运行（`xtract --version` 输出 `0.2.3`）
 
 ---

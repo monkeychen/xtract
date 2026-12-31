@@ -80,7 +80,7 @@ xtract/
 
 ---
 
-## 5. 核心运行命令与五道质量交付门禁
+## 5. 核心运行命令、六道质量交付门禁与本地发版
 
 ### 常用运行命令
 - 依赖安装：`pnpm install`
@@ -96,8 +96,15 @@ xtract/
   - 级联删除：`pnpm dev:cli -- delete [ids...|--user <h>|--older-than 30d] [--dry-run] [-y]`
 - 本地打包（自动前置 `pnpm package:clean` 清理历史 `release/` 产物）：`pnpm package:mac` / `pnpm package:win` / `pnpm package:all`
 
+### 本地构建与发版约定（无远程 CI/CD）
+- **本仓库已关闭 GitHub Actions 远程 CI/CD**，不再依赖 push/tag 触发远端自动构建或发版；
+- **统一走本地发版链路**（完整步骤见 [`docs/operations.md`](docs/operations.md#10-发版流程-release-process)）：
+  1. 本地跑通 `pnpm verify`（六道门禁 100% 绿灯）；
+  2. 本地双平台打包 `pnpm package:all`（产出 `release/Xtract-<版本>-arm64.dmg` 与 `release/Xtract-Setup-<版本>.exe`）并用 `pnpm smoke` 复核；
+  3. 用户明确指令后再执行 `git push` 与本地 `gh release create v<版本>` 上传安装包。
+
 ### 六道质量验收门禁 (交付必须 100% 通过)
-每一次迭代交付前，必须主动全量跑通六道门禁。**统一入口是一条命令**：
+每一次迭代交付前，必须主动在本地全量跑通六道门禁。**统一入口是一条命令**：
 
 ```bash
 pnpm verify     # 依次执行：pnpm lint && pnpm test && tsc --noEmit && pnpm build && pnpm test:electron && pnpm package:dir && pnpm smoke
@@ -105,13 +112,13 @@ pnpm verify     # 依次执行：pnpm lint && pnpm test && tsc --noEmit && pnpm 
 
 任一环节失败即中断并返回非零退出码。六道门禁的明细：
 1. **代码风格门禁**：`pnpm lint`（ESLint 9 flat config，0 Error）；
-2. **测试套件门禁**：`pnpm test`（覆盖存储、网络嗅探、大模型调度、组件逻辑、CLI E2E 与 Renderer UI 契约 E2E，0 Failed）；其中 UI 契约 E2E 依赖真实 Vite+Chrome，仅在本地执行（CI 自动排除），CI 上为纯单元/集成门禁；
+2. **测试套件门禁**：`pnpm test`（覆盖存储、网络嗅探、大模型调度、组件逻辑、CLI E2E 与基于本地 Vite+Chrome 的 Renderer UI 契约 E2E，0 Failed）；
 3. **静态类型门禁**：`npx tsc --noEmit`（强类型校验，0 Error）；
 4. **构建打包门禁**：`pnpm build`（vite 生产构建 + Electron 主进程/预加载编译，0 Error）；
 5. **真实 Electron GUI E2E 门禁**：`pnpm test:electron`（启动编译后的真实 Electron 进程 + 生产渲染构建 + 隔离临时 SQLite/磁盘，零 `window.xtractAPI` mock，端到端校验五维切换、收藏持久化、设置写 `config.env`、双模式批量导出落盘与级联删除）；
 6. **打包产物 Smoke 门禁**：`pnpm package:dir && pnpm smoke`（对真实 Xtract.app 产物验证三种启动形态：无参 GUI 存活、`--version`/`--help` 输出正确、`list -n 1 --json` 打包态读 SQLite；全部子进程注入隔离临时数据目录，绝不触碰用户真实数据）。
 
-第 5 道门禁存在的原因：CLI/GUI 模式判定依赖 argv 结构，开发态测试全部通过也拦不住「打包后 argv 少一层脚本路径」这类形态差异（历史上真实发生过 dmg 用户完全进不了 CLI 的 P0 缺陷）。
+第 6 道门禁存在的原因：CLI/GUI 模式判定依赖 argv 结构，开发态测试全部通过也拦不住「打包后 argv 少一层脚本路径」这类形态差异（历史上真实发生过 dmg 用户完全进不了 CLI 的 P0 缺陷）。
 
 代码风格由 ESLint 门禁强制（与 Prettier 规则互斥已通过 `eslint-config-prettier` 关闭冲突项）。
 
