@@ -1258,6 +1258,54 @@ describe('Storage Module', () => {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+
+  it('test_save_tweets_self_heals_broken_video_record_and_cleans_text', () => {
+    const thumbUrl =
+      'https://pbs.twimg.com/amplify_video_thumb/2138200323902881792/img/nWdAfAZrA-_cKp1o.jpg';
+    const mp4Url =
+      'https://video.twimg.com/amplify_video/2138200323902881792/vid/avc1/720x1280/GYnCmv-nOWt5izrW.mp4?tag=29';
+
+    // 1. Insert damaged record (poster present, video_url missing, trailing t.co left in text)
+    storage.saveTweets([
+      {
+        tweet_id: '2138279187903291685',
+        author_id: '2025547057646493696',
+        author_name: '观默',
+        author_username: 'guanmo_ai',
+        text: '好创意 https://t.co/LVfdBmk4uu',
+        created_at: '2026-12-30T14:21:00.000Z',
+        media_urls: [thumbUrl],
+        video_poster: thumbUrl,
+        video_url: undefined,
+      },
+    ]);
+
+    const broken = storage.getTweetById('2138279187903291685');
+    expect(broken?.video_url).toBeUndefined();
+    expect(isTweetContentIncomplete(broken!)).toBe(true);
+
+    // 2. Re-save with healed video_url, full media_urls, and stripped text
+    storage.saveTweets([
+      {
+        tweet_id: '2138279187903291685',
+        author_id: '2025547057646493696',
+        author_name: '观默',
+        author_username: 'guanmo_ai',
+        text: '好创意',
+        created_at: '2026-12-30T14:21:00.000Z',
+        media_urls: [thumbUrl, mp4Url],
+        video_poster: thumbUrl,
+        video_url: mp4Url,
+      },
+    ]);
+
+    const healed = storage.getTweetById('2138279187903291685');
+    expect(healed?.video_url).toBe(mp4Url);
+    expect(healed?.video_poster).toBe(thumbUrl);
+    expect(healed?.media_urls).toContain(mp4Url);
+    expect(healed?.text).toBe('好创意');
+    expect(isTweetContentIncomplete(healed!)).toBe(false);
+  });
 });
 
 

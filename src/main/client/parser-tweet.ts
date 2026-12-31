@@ -37,6 +37,15 @@ export interface UrlEntity {
   display_url?: string;
 }
 
+const MEDIA_TCO_URL_PATTERN = /^https?:\/\/t\.co\/[A-Za-z0-9]+$/i;
+const VIDEO_THUMB_URL_PATTERN = /(?:amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb)/i;
+
+function isPlayableVideoUrl(url?: string): boolean {
+  if (!url) return false;
+  const lower = url.toLowerCase();
+  return lower.includes('.mp4') || lower.includes('.m3u8') || lower.includes('video.twimg.com');
+}
+
 /**
  * 将推文文本中的 t.co 短链转换为 Markdown 超链接 [display_url](expanded_url)，
  * 并安全剔除正文末尾仅作为配图/视频附件展示的无意义媒体短链。
@@ -44,24 +53,46 @@ export interface UrlEntity {
 export function formatTweetTextWithMarkdownUrls(
   text: string,
   urlEntities: UrlEntity[] = [],
-  mediaEntities: Array<{ url?: string }> = []
+  mediaEntities: Array<{ url?: string; indices?: number[] }> = []
 ): string {
   if (!text) return '';
   let res = text;
 
-  // 0. 规范化换行符：清洗转义字符字面量 "\n" / "\r\n" 为物理真实换行符，并统一格式
-  res = res.replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n').replace(/\r\n/g, '\n');
-
-  // 1. 移除多媒体附件短链 (推特官方在正文末尾自动追加的配图/视频短链，如 " https://t.co/SqrFuDR2et")
+  // 0. 基于原始文本提取媒体附件短链（在换行符规范化前执行，确保与 Twitter Unicode 码点 indices 严格对齐）
+  const mediaShortUrls = new Set<string>();
+  const rawCodePoints = Array.from(text);
   for (const m of mediaEntities) {
     if (m?.url) {
-      res = res.replaceAll(` ${m.url}`, '');
-      res = res.replaceAll(m.url, '');
+      mediaShortUrls.add(m.url);
+    } else if (Array.isArray(m?.indices) && m.indices.length >= 2) {
+      const start = Number(m.indices[0]);
+      const end = Number(m.indices[1]);
+      if (
+        Number.isInteger(start) &&
+        Number.isInteger(end) &&
+        start >= 0 &&
+        end > start &&
+        end <= rawCodePoints.length
+      ) {
+        const sliced = rawCodePoints.slice(start, end).join('').trim();
+        if (MEDIA_TCO_URL_PATTERN.test(sliced)) {
+          mediaShortUrls.add(sliced);
+        }
+      }
     }
+  }
+
+  // 1. 规范化换行符：清洗转义字符字面量 "\n" / "\r\n" 为物理真实换行符，并统一格式
+  res = res.replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n').replace(/\r\n/g, '\n');
+
+  // 2. 移除多媒体附件短链 (推特官方在正文末尾自动追加的配图/视频短链，如 " https://t.co/SqrFuDR2et")
+  for (const shortUrl of mediaShortUrls) {
+    res = res.replaceAll(` ${shortUrl}`, '');
+    res = res.replaceAll(shortUrl, '');
   }
   res = res.trimEnd();
 
-  // 2. 将外链 t.co 替换为 Markdown 格式 [display_url](expanded_url)
+  // 3. 将外链 t.co 替换为 Markdown 格式 [display_url](expanded_url)
   for (const u of urlEntities) {
     if (u?.url && u?.expanded_url) {
       const label = u.display_url || u.expanded_url;
@@ -134,6 +165,7 @@ export function parseTweetResult(
   ];
   const primaryMediaEntities: Array<{
     url?: string;
+    indices?: number[];
     media_url_https?: string;
     type?: string;
     video_info?: any;
@@ -154,7 +186,7 @@ export function parseTweetResult(
   let retweetedAuthor = rtPrefixMatch?.[1] || '';
   let retweetedText = '';
   const rtUrlEntities: UrlEntity[] = [];
-  const rtMediaEntities: Array<{ url?: string }> = [];
+  const rtMediaEntities: Array<{ url?: string; indices?: number[] }> = [];
 
   if (rawRtWrapper) {
     let rtResult = rawRtWrapper?.result || {};
@@ -193,7 +225,7 @@ export function parseTweetResult(
   let quotedAuthor = '';
   let quotedText = '';
   const qtUrlEntities: UrlEntity[] = [];
-  const qtMediaEntities: Array<{ url?: string }> = [];
+  const qtMediaEntities: Array<{ url?: string; indices?: number[] }> = [];
 
   if (isQuote && rawQtWrapper) {
     let qResult = rawQtWrapper?.result || {};
@@ -696,6 +728,19 @@ export function isTweetContentIncomplete(tweet: Partial<Tweet>): boolean {
   if (isArticleTweet(tweet)) {
     const textWithoutMedia = tweet.text.replace(/!\[.*?\]\(.*?\)/g, '').trim();
     if (textWithoutMedia.length < 400) {
+      return true;
+    }
+  }
+
+  // 3. 残缺视频记录检测：存在视频封面图或视频缩略图，但缺失可播放/可下载视频直链
+  const mediaList = Array.isArray(tweet.media_urls) ? tweet.media_urls : [];
+  const hasVideoIndicator =
+    Boolean(tweet.video_poster && tweet.video_poster.trim()) ||
+    mediaList.some((u) => typeof u === 'string' && VIDEO_THUMB_URL_PATTERN.test(u));
+  if (hasVideoIndicator) {
+    const hasPlayableVideo =
+      isPlayableVideoUrl(tweet.video_url) || mediaList.some((u) => isPlayableVideoUrl(u));
+    if (!hasPlayableVideo) {
       return true;
     }
   }

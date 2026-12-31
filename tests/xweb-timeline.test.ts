@@ -9,7 +9,9 @@ import {
   extractSsrTweetPayloadsFromHtml,
   extractSsrTimelineTweetsFromHtml,
   extractViewerFromSsrPayloads,
+  formatTweetTextWithMarkdownUrls,
   isArticleTweet,
+  isTweetContentIncomplete,
   mergeRawTweetPayload,
   parseMemberCountFromContext,
   parseTimelineInstructions,
@@ -866,6 +868,7 @@ describe('x-web SSR & Timeline Schema Compatibility (v0.1.4)', () => {
     const parsed = parseTweetResult(tweetMap.get('2138279187903291685'));
 
     expect(parsed).not.toBeNull();
+    expect(parsed?.text).toBe('好创意');
     expect(parsed?.video_url).toBe(fullVideoUrl);
     expect(parsed?.video_poster).toBe(thumbUrl);
     expect(parsed?.media_urls).toContain(fullVideoUrl);
@@ -945,5 +948,76 @@ describe('x-web SSR & Timeline Schema Compatibility (v0.1.4)', () => {
     expect(mergedSlimThenRich.media_entities2[0].indices).toEqual([10, 33]);
     expect(mergedSlimThenRich.legacy.extended_entities.media[0].video_info?.variants?.[0]?.url).toBe(mp4Url);
     expect(mergedSlimThenRich.url_entities[0].expanded_url).toBe('https://example.com/article');
+  });
+
+  it('16. formatTweetTextWithMarkdownUrls strips media t.co shortlink via indices (including emoji codepoints) without harming external links (v0.2.5)', () => {
+    // 1. x-web media_entities2 without m.url, only indices
+    expect(
+      formatTweetTextWithMarkdownUrls('好创意 https://t.co/LVfdBmk4uu', [], [{ indices: [4, 27] }])
+    ).toBe('好创意');
+
+    // 2. Emoji surrogate pair before media shortlink (Twitter counts Unicode codepoints)
+    const emojiText = '🔥好创意 https://t.co/LVfdBmk4uu';
+    expect(
+      formatTweetTextWithMarkdownUrls(emojiText, [], [{ indices: [5, 28] }])
+    ).toBe('🔥好创意');
+
+    // 3. Keeps real external url_entities while removing trailing media shortlink
+    const mixed = '看这篇 https://t.co/extLink123 https://t.co/mediaLink9';
+    expect(
+      formatTweetTextWithMarkdownUrls(
+        mixed,
+        [
+          {
+            url: 'https://t.co/extLink123',
+            expanded_url: 'https://example.com/doc',
+            display_url: 'example.com/doc',
+          },
+        ],
+        [{ indices: [28, 51] }]
+      )
+    ).toBe('看这篇 [example.com/doc](https://example.com/doc)');
+
+    // 4. Invalid indices pointing to non-t.co text must never corrupt body text
+    expect(
+      formatTweetTextWithMarkdownUrls('这是一段普通正文', [], [{ indices: [0, 4] }])
+    ).toBe('这是一段普通正文');
+  });
+
+  it('17. isTweetContentIncomplete flags tweets with video poster/thumb but missing video URL, without false positives (v0.2.5)', () => {
+    const brokenWithPoster = {
+      tweet_id: '2138279187903291685',
+      text: '好创意',
+      video_poster: 'https://pbs.twimg.com/amplify_video_thumb/2138200323902881792/img/thumb.jpg',
+      media_urls: ['https://pbs.twimg.com/amplify_video_thumb/2138200323902881792/img/thumb.jpg'],
+      video_url: undefined,
+    };
+    expect(isTweetContentIncomplete(brokenWithPoster)).toBe(true);
+
+    const brokenThumbOnly = {
+      tweet_id: '2138279187903291686',
+      text: '短视频',
+      media_urls: ['https://pbs.twimg.com/ext_tw_video_thumb/123456/pu/img/abc.jpg'],
+    };
+    expect(isTweetContentIncomplete(brokenThumbOnly)).toBe(true);
+
+    const completeVideo = {
+      tweet_id: '2138279187903291685',
+      text: '好创意',
+      video_poster: 'https://pbs.twimg.com/amplify_video_thumb/2138200323902881792/img/thumb.jpg',
+      video_url: 'https://video.twimg.com/amplify_video/2138200323902881792/vid/avc1/720x1280/ok.mp4',
+      media_urls: [
+        'https://pbs.twimg.com/amplify_video_thumb/2138200323902881792/img/thumb.jpg',
+        'https://video.twimg.com/amplify_video/2138200323902881792/vid/avc1/720x1280/ok.mp4',
+      ],
+    };
+    expect(isTweetContentIncomplete(completeVideo)).toBe(false);
+
+    const pureImageTweet = {
+      tweet_id: '2138279187903291687',
+      text: '纯图文推文',
+      media_urls: ['https://pbs.twimg.com/media/AbCdEfG.jpg'],
+    };
+    expect(isTweetContentIncomplete(pureImageTweet)).toBe(false);
   });
 });

@@ -112,5 +112,5 @@ status: approved
 | 编号 | 内容 | 覆盖 AC | 依赖 | 状态 |
 | :--- | :--- | :--- | :--- | :---: |
 | **T1** | TDD 实现 `mergeRawTweetPayload` 实体级媒体/外链合并，补齐 `tests/xweb-timeline.test.ts` 双分片与反向合并回归测试 | AC31.1, AC31.2, AC31.3 | - | ✅ 已完成（`vitest tests/xweb-timeline.test.ts` 15/15 + `lint` 0 error + `tsc` 0 error） |
-| **T2** | TDD 实现 `formatTweetTextWithMarkdownUrls` 的 `indices` 媒体短链剥离与 `isTweetContentIncomplete` 残缺视频判定，并验证 `saveTweets` 覆写自愈 | AC31.4, AC32.1, AC32.2, AC32.3 | T1 | ⏳ 待开始 |
+| **T2** | TDD 实现 `formatTweetTextWithMarkdownUrls` 的 `indices` 媒体短链剥离与 `isTweetContentIncomplete` 残缺视频判定，并验证 `saveTweets` 覆写自愈 | AC31.4, AC32.1, AC32.2, AC32.3 | T1 | ✅ 已完成（`vitest xweb-timeline + storage` 39/39 + `lint` 0 error + `tsc` 0 error） |
 | **T3** | 版本号升至 `0.2.5`，真机实测两条目标推文的解析与 `--videos` 下载，跑通 `pnpm verify` 六道门禁，记录踩坑日志与验收记录 | AC33.1, AC33.2, AC33.3 | T2 | ⏳ 待开始 |
