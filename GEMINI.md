@@ -53,7 +53,6 @@ Xtract 是一款面向专业技术人员与创作者的高信噪比 X (Twitter) 
 ```
 xtract/
 ├── README.md               # 外部用户说明书与快速上手
-├── dev-workflow.md         # 研发流程与门禁规范
 ├── docs/                   # 架构、详细设计、用户文档、产品版本库与复盘沉淀
 │   ├── prd/                # 版本化 PRD 体系 (README 索引, PRD-vx.y.z.md)
 │   ├── spec/               # 活跃里程碑技术设计 (spec-vx.y.z-m<n>.md)

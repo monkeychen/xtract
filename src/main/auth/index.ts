@@ -1,10 +1,8 @@
 /**
  * 编排层：从用户日常浏览器读取既有 X 登录态，注入项目持久化 profile。
  *
- * 设计约束见 openspec/changes/2026-10-01-chrome-credential-import/design.md。
- *
- * 为什么不做自动化登录：X 对空白 profile 的登录动作持续限流（scratch 探针 1 已实跑
- * 验证）。登录动作必须由用户在真实浏览器中完成，本模块只负责「读取既有会话」。
+ * 为什么不做自动化登录：X 对空白 profile 的登录动作持续限流。
+ * 登录动作必须由用户在真实浏览器中完成，本模块只负责「读取既有会话」。
  */
 
 import fs from 'node:fs';

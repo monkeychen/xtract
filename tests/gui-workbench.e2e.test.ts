@@ -950,8 +950,7 @@ describe('GUI Workbench Renderer UI Contract E2E (Vite + Chrome)', () => {
   });
 
   // ==========================================================================
-  // Flow 12-18: 抓取链路、流式进度、加载更多、空态与键盘关闭
-  // 新增于 openspec 2026-09-30-test-regression-net（Flow 1-11 保持不变）
+  // Flow 12-18: 抓取链路、流式进度、加载更多、空态与键盘关闭（Flow 1-11 保持不变）
   //
   // 本项目仅依赖 playwright-core，未引入 @playwright/test，因此没有
   // expect(locator).toBeVisible() / expect.poll 等断言器。以下用

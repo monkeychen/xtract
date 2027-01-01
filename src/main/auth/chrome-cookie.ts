@@ -1,10 +1,7 @@
 /**
  * macOS Chrome cookie 定位、解密与清洗（纯逻辑层）
  *
- * 契约见 openspec/changes/2026-10-01-chrome-credential-import/design.md。
  * 本文件不得引入 Playwright 或任何浏览器依赖——解密与清洗必须可独立单测。
- *
- * 所有结论均由 scratch/ 下的探针实跑验证，未经验证的假设不写入此处。
  */
 
 import fs from 'node:fs';

@@ -4,7 +4,6 @@ import type { StreamEvent } from '../../../../preload/index.js';
 /**
  * 工作台核心业务逻辑（纯函数层）
  *
- * 全部契约见 openspec/changes/2026-09-30-test-regression-net/design.md，
  * 单元测试见 tests/studio-logic.test.ts 与 tests/studio-crawl.test.ts。
  * 本文件不得引入任何 React 依赖或浏览器 API。
  */

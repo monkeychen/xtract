@@ -3,18 +3,23 @@ import { Config } from '../src/main/config.js';
 import { Storage } from '../src/main/storage/index.js';
 import { Pipeline } from '../src/main/pipeline/index.js';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 describe('Author Replies Fetch & Filter Control (§Spec config-fetch-author-replies)', () => {
   const originalEnv = process.env.FETCH_AUTHOR_REPLIES;
+  let tmpDir: string;
   let storage: Storage;
 
   beforeEach(() => {
     delete process.env.FETCH_AUTHOR_REPLIES;
-    storage = new Storage();
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'xtract-author-replies-'));
+    storage = new Storage(path.join(tmpDir, 'tweets.db'), path.join(tmpDir, 'articles'));
   });
 
   afterEach(() => {
+    storage.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
     if (originalEnv !== undefined) {
       process.env.FETCH_AUTHOR_REPLIES = originalEnv;
     } else {
@@ -80,7 +85,7 @@ describe('Author Replies Fetch & Filter Control (§Spec config-fetch-author-repl
 
     storage.saveTweets([mainTweet], 'search');
 
-    const tmpOut = path.join(Config.PROJECT_ROOT, 'data', 'test_out');
+    const tmpOut = path.join(tmpDir, 'test_out');
     const { filePath } = await storage.exportSingleTweetMarkdown(mainTweetId, {
       outputPath: tmpOut,
       downloadImages: false,
@@ -94,10 +99,5 @@ describe('Author Replies Fetch & Filter Control (§Spec config-fetch-author-repl
     expect(content).not.toContain('### 篇章 1');
     expect(content).toContain('This is the main standalone tweet body.');
     expect(content).toContain('@sol_dev');
-
-    // Clean up
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-    }
   });
 });

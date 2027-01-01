@@ -20,8 +20,7 @@ const base = {
 const asTweet = (p: Partial<Tweet>): Tweet => ({ ...base, ...p }) as Tweet;
 
 // ============================================================================
-// classifyTweet — 消除列表视图 (1780-1818) 与详情视图 (1912-1947) 的重复判定
-// 契约见 openspec/2026-09-30-test-regression-net/design.md §2.1
+// classifyTweet — 消除列表视图与详情视图的重复判定
 // ============================================================================
 
 describe('classifyTweet (专栏/长推文判定 §2.1)', () => {
