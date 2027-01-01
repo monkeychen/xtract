@@ -357,6 +357,14 @@ flowchart TD
   2. 在 [`src/main/client/parser-tweet.ts`](../src/main/client/parser-tweet.ts) 扩展 `formatTweetTextWithMarkdownUrls` 按原始文本 Unicode 码点 `indices` 安全剥离媒体 `t.co` 短链，并在 `isTweetContentIncomplete` 增加残缺视频判定以触发按需自愈。
 - **教训**：合并来自同一 SSR 页面的多段局部 GraphQL 载荷时，绝不能以「非空数组即覆盖」处理实体列表（即使两段数组长度完全相同，信息密度也可能天差地别），必须按实体主键做字段级富化合并。
 
+### 坑 29：X 品牌/产品推文使用 Unified Card（`video_website` 等），视频藏在 `card.legacy.binding_values` JSON 字符串中导致媒体全空
+- **现象**：2027-01-01 抓取 `@grok` 的产品演示推文 `https://x.com/grok/status/2127845762830881151` 时，正文正常但 `media_urls` 为空、`video_url` 与 `video_poster` 均为 `null`。
+- **根因**：科技大厂与品牌账号发带官网按钮的推广/演示视频时，使用的是 X **Unified Card（`video_website` / `image_website` / `video_carousel_website`）**；其 `media_entities2` 与 `legacy.entities.media` 均为空数组，真正的标准媒体对象（含 `media_url_https` 与 `video_info.variants`）嵌套在 `card.legacy.binding_values` 中 `key === "unified_card"` 的 `value.string_value` JSON 字符串里。
+- **解决**：
+  1. 在 [`src/main/client/parser-tweet.ts`](../src/main/client/parser-tweet.ts) 新增 `extractUnifiedCardMediaEntities(card)`，安全解析 `unified_card` JSON 并按组件/轮播顺序返回 `media_entities`，统一接入主推、转推与引用推文的既有媒体/视频提取循环；
+  2. 在 [`src/main/client/parser-ssr.ts`](../src/main/client/parser-ssr.ts) 的 `mergeRawTweetPayload` 增加 `mergeCardPayload`，保护完整 `card.legacy.binding_values` 不被精简 SSR 分片（仅含 `{ id }`）覆写。
+- **教训**：遇到正文正常但常规媒体数组全空的带视频推文，优先检查 `tweetResult.card`（`unified_card`），不要假设所有视频都挂在 `extended_entities` 或 `media_entities2` 下。
+
 ---
 
 ## 五、交互设计与 Vibe Coding 哲学反思

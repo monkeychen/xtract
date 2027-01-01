@@ -110,4 +110,26 @@ status: approved
 | 编号 | 内容 | 覆盖 AC | 依赖 | 状态 |
 | :--- | :--- | :--- | :--- | :---: |
 | **T1** | TDD 实现 `extractUnifiedCardMediaEntities` 并接入 `parseTweetResult`（主推/转推/引用）及 `mergeRawTweetPayload` 的 `card` 保护合并，补齐 `tests/xweb-timeline.test.ts` 回归测试 | AC34.1, AC34.2, AC34.3, AC35.1 | - | ✅ 已完成（`vitest tests/xweb-timeline.test.ts` 20/20 + `lint` 0 error + `tsc` 0 error） |
-| **T2** | 升级版本号至 `0.2.6`，真机实测 `https://x.com/grok/status/2127845762830881151` 的 SSR 解析与 `--videos` 下载，跑通 `pnpm verify` 六道门禁，记录验收记录与踩坑日志 | AC35.2, AC35.3 | T1 | ⏳ 待开始 |
+| **T2** | 升级版本号至 `0.2.6`，真机实测 `https://x.com/grok/status/2127845762830881151` 的 SSR 解析与 `--videos` 下载，跑通 `pnpm verify` 六道门禁，记录验收记录与踩坑日志 | AC35.2, AC35.3 | T1 | ✅ 已完成（真机下载 2.11 MB 720p MP4 + `pnpm verify` 六道门禁 100% 通过） |
+
+---
+
+## 7. 验收记录（2027-01-01）
+
+### 7.1 真实 Unified Card 视频推文实测
+- **`https://x.com/grok/status/2127845762830881151`**（`@grok` `video_website` Unified Card）：
+  - 纯 HTTP SSR 通道成功解析出 `video_url`（`1280x720`、`2.18 Mbps` MP4：`2127826349029306368_JyvOXAr-gEhKeM2-.mp4`）与封面图 `video_poster`；
+  - 隔离临时库执行 `exportSingleTweetMarkdown(..., { downloadImages: true, downloadVideos: true })` 流式下载落盘，封面图 `1` 张 + MP4 视频 `2,215,931 bytes`（2.11 MB）完整落地。
+
+### 7.2 全量六道质量门禁（`pnpm verify` @ `0.2.6`）
+| 门禁 | 命令 | 结果 |
+| :--- | :--- | :--- |
+| 1. 代码风格 | `pnpm lint` | ✅ 0 Error（15 存量 warning） |
+| 2. 单元/集成/CLI & UI 契约 E2E | `pnpm test` | ✅ **36/36 文件、472/472 用例通过（100%）** |
+| 3. 静态类型 | `tsc --noEmit` | ✅ 0 Error |
+| 4. 生产构建 | `pnpm build` | ✅ 0 Error |
+| 5. 真实 Electron 全栈 E2E | `pnpm test:electron` | ✅ **1/1 文件、5/5 真实跨进程流程通过（3.03s）** |
+| 6. 打包产物 Smoke | `pnpm package:dir && pnpm smoke && pnpm package:clean` | ✅ **4/4 通过（`--version` = `0.2.6`，自动清理 351.3 MB 临时产物）** |
+
+**总计**：**37 个测试文件、477 项自动化用例 + 4 项打包 Smoke，100% 通过，0 Failed。**
+**遗留问题**：无新增缺陷（15 条 ESLint 存量 React Hook warning 与本版无关）。
