@@ -46,9 +46,14 @@ status: approved
 - **AC34.3（SSR 多分片 `card` 保护合并）**：`mergeRawTweetPayload`（`src/main/client/parser-ssr.ts`）合并 `card` 字段时，优先保留包含有效 `legacy.binding_values` 的完整卡片，防止仅含 `{ __typename, id }` 的精简 SSR 分片覆盖已有完整卡片。
 
 ### F35：v0.2.6 全量自动化回归与真机实测
-- **AC35.1（TDD 单元测试）**：在 `tests/xweb-timeline.test.ts` 补齐覆盖 AC34.1–AC34.3 的单元测试（真实 `@grok` `video_website` 载荷、`image_website` 图片卡片、多视频轮播卡片、转推/引用 `card`、畸形 JSON 容错、以及 SSR 精简 `card` 覆盖保护）。
+- **AC35.1（TDD 单元测试）**：在 `tests/xweb-timeline.test.ts` 补齐覆盖 AC34.1–AC34.3 的单元测试（真实 `@grok` `video_website` 载荷、`image_website` 图片卡片、多视频轮播卡片、转推/引用 `card`、畸形 JSON 容错、以及 SSR 精简 `card` 覆盖保护），并补齐 F36 进度汇报器单测。
 - **AC35.2（真机端到端实测）**：对 `https://x.com/grok/status/2127845762830881151` 执行纯 HTTP SSR 解析与 `view --videos --json` 下载验证，确认解析出 720p MP4 直链与封面图并成功流式落盘（约 2.1 MB）。
 - **AC35.3（版本升级与六道质量门禁）**：`package.json` 版本号更新为 `0.2.6`，全量 `pnpm verify` 六道质量门禁 100% 通过。
+
+### F36：CLI 视频下载进度按 TTY / 非 TTY 智能分流与里程碑去重
+- **AC36.1（TTY 动态单行刷新）**：当 `process.stderr.isTTY === true` 时，`xtract view --videos` 与 `xtract download --videos` 以 `\r\x1b[K` 原地单行动态刷新实时百分比与已下载/总大小（如 `⬇️ [id] 下载视频 (1/1): 42% · 38.2 / 90.4 MB`），到达 `100%` 时换行定格且仅换行一次；多视频切换时不覆写前一段视频文本。
+- **AC36.2（非 TTY 里程碑严格去重）**：当 `process.stderr.isTTY === false`（Agent 管道、cron、日志重定向）时，按 `0% / 25% / 50% / 75% / 100%` 五档里程碑归档并严格去重，同一视频同一档位绝不重复输出，且不输出 `\r` 或 ANSI 控制序列；遇到无 `Content-Length`（`totalBytes === 0`）的流时 `0%` 仅输出一次。
+- **AC36.3（统一接入全部 CLI 下载路径）**：`src/main/pipeline/index.ts`（`exportTweetsByIds` / `xtract download`）与 `src/main/cli/commands/view.ts`（`xtract view`）统一复用同一进度汇报器工厂函数。
 
 ---
 
@@ -56,7 +61,7 @@ status: approved
 
 | 里程碑 | 目标 | 覆盖 F / AC | 涉及前端 UI | 涉及外部系统 / 接口 |
 | :--- | :--- | :--- | :---: | :---: |
-| **M1** | 实现 `extractUnifiedCardMediaEntities`、接入主推/转推/引用解析与 `mergeRawTweetPayload` 卡片保护，完成 TDD 单测、真机视频下载验证与 `pnpm verify` 六道门禁 | F34–F35（全部 AC） | 否（纯主进程解析器增强，前端已有完整视频播放器与图文渲染） | 是（真实 X `@grok` Unified Card SSR 页面与 `video.twimg.com` 流式下载验证） |
+| **M1** | 实现 `extractUnifiedCardMediaEntities`、接入主推/转推/引用解析与 `mergeRawTweetPayload` 卡片保护，升级 CLI 视频进度汇报器（TTY 动态单行刷新 + 非 TTY 里程碑去重），完成 TDD 单测、真机视频下载验证与 `pnpm verify` 六道门禁 | F34–F36（全部 AC） | 否（纯主进程解析器与 CLI stderr 进度输出增强） | 是（真实 X `@grok` Unified Card SSR 页面与 `video.twimg.com` 流式下载验证） |
 
 ---
 

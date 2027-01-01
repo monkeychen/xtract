@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { parsePositiveInt } from '../argv.js';
 import { formatTweetDetail } from '../format.js';
+import { createCliVideoProgressReporter } from '../video-progress.js';
 import { extractTweetId, isTweetContentIncomplete } from '../../client/parser.js';
 import {
   emitJsonOk,
@@ -87,11 +88,11 @@ export function registerViewCommand(program: Command, deps: CliDependencies): vo
         downloadVideos,
         fetchAuthorReplies,
         onVideoProgress: downloadVideos
-          ? (p) => {
-              if (p.percent === 100 || p.percent % 25 === 0) {
-                deps.writeStderr(`⬇️ 正在下载视频 (${p.index + 1}/${p.total}): ${p.percent}%\n`);
-              }
-            }
+          ? createCliVideoProgressReporter({
+              write: (chunk) => deps.writeStderr(chunk),
+              isTTY: Boolean(process.stderr.isTTY),
+              prefix: '正在',
+            })
           : undefined,
       });
       savedPath = exportRes.filePath;

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Config } from '../config.js';
 import { Storage } from '../storage/index.js';
+import { createCliVideoProgressReporter } from '../cli/video-progress.js';
 import { XClient, matchesContentTypes, isTweetContentIncomplete } from '../client/index.js';
 import {
   type BatchExportRequest,
@@ -283,13 +284,11 @@ export class Pipeline {
           downloadVideos: options?.downloadVideos,
           fetchAuthorReplies: options?.fetchAuthorReplies,
           onVideoProgress: options?.downloadVideos
-            ? (p) => {
-                if (p.percent === 100 || p.percent % 25 === 0) {
-                  process.stderr.write(
-                    `⬇️ [${tweetId}] 下载视频 (${p.index + 1}/${p.total}): ${p.percent}%\n`
-                  );
-                }
-              }
+            ? createCliVideoProgressReporter({
+                write: (chunk) => process.stderr.write(chunk),
+                isTTY: Boolean(process.stderr.isTTY),
+                prefix: `[${tweetId}] `,
+              })
             : undefined,
         });
         const item: BatchExportItem = { tweetId, filePath: exportRes.filePath };

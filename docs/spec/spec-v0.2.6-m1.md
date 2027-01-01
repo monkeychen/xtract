@@ -10,9 +10,10 @@ status: approved
 
 ## 1. 本里程碑目标与覆盖的 F/AC
 
-本里程碑（`v0.2.6-m1`）完成 `v0.2.6` 全部需求，覆盖 **F34（AC34.1–AC34.3）** 与 **F35（AC35.1–AC35.3）**：
+本里程碑（`v0.2.6-m1`）完成 `v0.2.6` 全部需求，覆盖 **F34（AC34.1–AC34.3）**、**F35（AC35.1–AC35.3）** 与 **F36（AC36.1–AC36.3）**：
 - 在 `parser-tweet.ts` 新增并导出 `extractUnifiedCardMediaEntities(card)`，覆盖主推、转推与引用推文的 Unified Card 视频/图片媒体解析；
 - 在 `parser-ssr.ts` 的 `mergeRawTweetPayload` 保护 `card` 字段不被精简分片覆盖；
+- 新增 `src/main/cli/video-progress.ts`，为 `xtract download` 与 `xtract view` 提供按 `isTTY` 自动分流的进度汇报器（TTY 单行动态刷新 + 非 TTY 里程碑严格去重）；
 - 升级版本号至 `0.2.6`，补齐 TDD 回归测试、实测 `https://x.com/grok/status/2127845762830881151` 并跑通 `pnpm verify` 六道门禁。
 
 ---
@@ -111,6 +112,7 @@ status: approved
 | :--- | :--- | :--- | :--- | :---: |
 | **T1** | TDD 实现 `extractUnifiedCardMediaEntities` 并接入 `parseTweetResult`（主推/转推/引用）及 `mergeRawTweetPayload` 的 `card` 保护合并，补齐 `tests/xweb-timeline.test.ts` 回归测试 | AC34.1, AC34.2, AC34.3, AC35.1 | - | ✅ 已完成（`vitest tests/xweb-timeline.test.ts` 20/20 + `lint` 0 error + `tsc` 0 error） |
 | **T2** | 升级版本号至 `0.2.6`，真机实测 `https://x.com/grok/status/2127845762830881151` 的 SSR 解析与 `--videos` 下载，跑通 `pnpm verify` 六道门禁，记录验收记录与踩坑日志 | AC35.2, AC35.3 | T1 | ✅ 已完成（真机下载 2.11 MB 720p MP4 + `pnpm verify` 六道门禁 100% 通过） |
+| **T3** | TDD 实现 `createCliVideoProgressReporter`（TTY `\r\x1b[K` 单行动态刷新 + 非 TTY `0/25/50/75/100%` 严格去重）并接入 `pipeline/index.ts` 与 `cli/commands/view.ts`，重跑 `pnpm verify` 更新验收记录 | AC36.1, AC36.2, AC36.3 | T2 | ⏳ 进行中 |
 
 ---
 
