@@ -112,7 +112,7 @@ status: approved
 | :--- | :--- | :--- | :--- | :---: |
 | **T1** | TDD 实现 `extractUnifiedCardMediaEntities` 并接入 `parseTweetResult`（主推/转推/引用）及 `mergeRawTweetPayload` 的 `card` 保护合并，补齐 `tests/xweb-timeline.test.ts` 回归测试 | AC34.1, AC34.2, AC34.3, AC35.1 | - | ✅ 已完成（`vitest tests/xweb-timeline.test.ts` 20/20 + `lint` 0 error + `tsc` 0 error） |
 | **T2** | 升级版本号至 `0.2.6`，真机实测 `https://x.com/grok/status/2127845762830881151` 的 SSR 解析与 `--videos` 下载，跑通 `pnpm verify` 六道门禁，记录验收记录与踩坑日志 | AC35.2, AC35.3 | T1 | ✅ 已完成（真机下载 2.11 MB 720p MP4 + `pnpm verify` 六道门禁 100% 通过） |
-| **T3** | TDD 实现 `createCliVideoProgressReporter`（TTY `\r\x1b[K` 单行动态刷新 + 非 TTY `0/25/50/75/100%` 严格去重）并接入 `pipeline/index.ts` 与 `cli/commands/view.ts`，重跑 `pnpm verify` 更新验收记录 | AC36.1, AC36.2, AC36.3 | T2 | ⏳ 进行中 |
+| **T3** | TDD 实现 `createCliVideoProgressReporter`（TTY `\r\x1b[K` 单行动态刷新 + 非 TTY `0/25/50/75/100%` 严格去重）并接入 `pipeline/index.ts` 与 `cli/commands/view.ts`，隔离 Electron E2E `--user-data-dir`，重跑 `pnpm verify` 更新验收记录 | AC36.1, AC36.2, AC36.3 | T2 | ✅ 已完成（4 项单测全绿 + Electron E2E `userData` 隔离 + `pnpm verify` 六道门禁 100% 通过） |
 
 ---
 
@@ -127,11 +127,11 @@ status: approved
 | 门禁 | 命令 | 结果 |
 | :--- | :--- | :--- |
 | 1. 代码风格 | `pnpm lint` | ✅ 0 Error（15 存量 warning） |
-| 2. 单元/集成/CLI & UI 契约 E2E | `pnpm test` | ✅ **36/36 文件、472/472 用例通过（100%）** |
+| 2. 单元/集成/CLI & UI 契约 E2E | `pnpm test` | ✅ **37/37 文件、476/476 用例通过（100%）** |
 | 3. 静态类型 | `tsc --noEmit` | ✅ 0 Error |
 | 4. 生产构建 | `pnpm build` | ✅ 0 Error |
-| 5. 真实 Electron 全栈 E2E | `pnpm test:electron` | ✅ **1/1 文件、5/5 真实跨进程流程通过（3.03s）** |
-| 6. 打包产物 Smoke | `pnpm package:dir && pnpm smoke && pnpm package:clean` | ✅ **4/4 通过（`--version` = `0.2.6`，自动清理 351.3 MB 临时产物）** |
+| 5. 真实 Electron 全栈 E2E | `pnpm test:electron` | ✅ **1/1 文件、5/5 真实跨进程流程通过（隔离 `--user-data-dir`）** |
+| 6. 打包产物 Smoke | `pnpm package:dir && pnpm smoke && pnpm package:clean` | ✅ **4/4 通过（`--version` = `0.2.6`，自动清理临时产物）** |
 
-**总计**：**37 个测试文件、477 项自动化用例 + 4 项打包 Smoke，100% 通过，0 Failed。**
+**总计**：**38 个测试文件、481 项自动化用例 + 4 项打包 Smoke，100% 通过，0 Failed。**
 **遗留问题**：无新增缺陷（15 条 ESLint 存量 React Hook warning 与本版无关）。

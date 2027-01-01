@@ -203,8 +203,11 @@ describe('Real Electron Full-Stack GUI E2E (Zero xtractAPI Mock)', () => {
     childEnv.XTRACT_STORAGE_ROOT = tmpRoot;
     childEnv.NODE_ENV = 'test';
 
+    const userDataDir = path.join(tmpRoot, 'electron-user-data');
+    fs.mkdirSync(userDataDir, { recursive: true });
+
     electronApp = await electron.launch({
-      args: [mainEntry],
+      args: [mainEntry, `--user-data-dir=${userDataDir}`],
       env: childEnv,
     });
 
