@@ -1020,4 +1020,221 @@ describe('x-web SSR & Timeline Schema Compatibility (v0.1.4)', () => {
     };
     expect(isTweetContentIncomplete(pureImageTweet)).toBe(false);
   });
+
+  it('18. parseTweetResult extracts highest-bitrate MP4 video and poster from X Unified Card video_website (v0.2.6)', () => {
+    const hdVideoUrl =
+      'https://video.twimg.com/amplify_video/2127826349029306368/vid/avc1/1280x720/JyvOXAr-gEhKeM2-.mp4?tag=14';
+    const thumbUrl =
+      'https://pbs.twimg.com/amplify_video_thumb/2127826349029306368/img/ndxFGSRF9VM6Z0hY.jpg';
+
+    const unifiedCardJson = JSON.stringify({
+      type: 'video_website',
+      components: ['media_1', 'details_1'],
+      component_objects: {
+        media_1: { type: 'media', data: { id: '13_2127826349029306368' } },
+        details_1: { type: 'details', data: { title: { content: 'Grok Build works where you work' } } },
+      },
+      media_entities: {
+        '13_2127826349029306368': {
+          id_str: '2127826349029306368',
+          media_url_https: thumbUrl,
+          type: 'video',
+          video_info: {
+            duration_millis: 34492,
+            variants: [
+              {
+                bitrate: 288000,
+                content_type: 'video/mp4',
+                url: 'https://video.twimg.com/amplify_video/2127826349029306368/vid/avc1/480x270/low.mp4?tag=14',
+              },
+              {
+                bitrate: 2176000,
+                content_type: 'video/mp4',
+                url: hdVideoUrl,
+              },
+              {
+                content_type: 'application/x-mpegURL',
+                url: 'https://video.twimg.com/amplify_video/2127826349029306368/pl/test.m3u8?tag=14',
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    const rawGrokTweet = {
+      __typename: 'Tweet',
+      rest_id: '2127845762830881151',
+      core: {
+        user_results: {
+          result: { rest_id: '1720665183188922368', core: { name: 'Grok', screen_name: 'grok' } },
+        },
+      },
+      counts: { favorite_count: 4063, retweet_count: 325, reply_count: 221 },
+      details: {
+        created_at_ms: 1796152937000,
+        full_text: 'Build your AI software factory.',
+      },
+      legacy: { conversation_id_str: '2127845762830881151', entities: {} },
+      media_entities2: [],
+      url_entities: [],
+      card: {
+        __typename: 'Card',
+        id: 'Q2FyZDpjYXJkOi8vMjEyNzg0NTc1OTU4ODc0MTEyMA==',
+        legacy: {
+          name: 'unified_card',
+          binding_values: [
+            {
+              key: 'unified_card',
+              value: { string_value: unifiedCardJson, type: 'STRING' },
+            },
+          ],
+        },
+      },
+    };
+
+    const parsed = parseTweetResult(rawGrokTweet);
+    expect(parsed).not.toBeNull();
+    expect(parsed?.video_url).toBe(hdVideoUrl);
+    expect(parsed?.video_poster).toBe(thumbUrl);
+    expect(parsed?.media_urls).toContain(thumbUrl);
+    expect(parsed?.media_urls).toContain(hdVideoUrl);
+  });
+
+  it('19. parseTweetResult extracts Unified Card media for image_website, multi-video carousel, retweets, quotes, and tolerates malformed JSON (v0.2.6)', () => {
+    const imgCardUrl = 'https://pbs.twimg.com/media/UnifiedCardBanner.jpg';
+    const carouselVid1 = 'https://video.twimg.com/amplify_video/111/vid/720x720/v1.mp4';
+    const carouselVid2 = 'https://video.twimg.com/amplify_video/222/vid/720x720/v2.mp4';
+
+    // 1. Multi-video carousel + image card on main tweet
+    const carouselCard = {
+      legacy: {
+        binding_values: [
+          {
+            key: 'unified_card',
+            value: {
+              string_value: JSON.stringify({
+                type: 'video_carousel_website',
+                components: ['swipeable_media_1'],
+                component_objects: {
+                  swipeable_media_1: {
+                    type: 'swipeable_media',
+                    data: {
+                      media_list: [{ id: '13_111' }, { id: '13_222' }, { id: '3_333' }],
+                    },
+                  },
+                },
+                media_entities: {
+                  '13_222': {
+                    id_str: '222',
+                    type: 'video',
+                    media_url_https: 'https://pbs.twimg.com/amplify_video_thumb/222/img/p2.jpg',
+                    video_info: { variants: [{ bitrate: 1000000, content_type: 'video/mp4', url: carouselVid2 }] },
+                  },
+                  '13_111': {
+                    id_str: '111',
+                    type: 'video',
+                    media_url_https: 'https://pbs.twimg.com/amplify_video_thumb/111/img/p1.jpg',
+                    video_info: { variants: [{ bitrate: 1000000, content_type: 'video/mp4', url: carouselVid1 }] },
+                  },
+                  '3_333': {
+                    id_str: '333',
+                    type: 'photo',
+                    media_url_https: imgCardUrl,
+                  },
+                },
+              }),
+            },
+          },
+        ],
+      },
+    };
+
+    const parsedCarousel = parseTweetResult({
+      rest_id: '900001',
+      core: { user_results: { result: { rest_id: 'u1', core: { name: 'Brand', screen_name: 'brand' } } } },
+      details: { created_at_ms: 1796152937000, full_text: 'Launch thread' },
+      card: carouselCard,
+    });
+    expect(parsedCarousel?.video_url).toBe(carouselVid1);
+    expect(parsedCarousel?.media_urls).toContain(carouselVid1);
+    expect(parsedCarousel?.media_urls).toContain(carouselVid2);
+    expect(parsedCarousel?.media_urls).toContain(imgCardUrl);
+
+    // 2. Quoted tweet containing a Unified Card video
+    const quotedVid = 'https://video.twimg.com/amplify_video/444/vid/1280x720/quoted.mp4';
+    const parsedQuote = parseTweetResult({
+      rest_id: '900002',
+      core: { user_results: { result: { rest_id: 'u2', core: { name: 'User', screen_name: 'user2' } } } },
+      details: { created_at_ms: 1796152937000, full_text: 'Check out this demo' },
+      quoted_status_result: {
+        result: {
+          rest_id: '900003',
+          core: { user_results: { result: { rest_id: 'u3', core: { name: 'Grok', screen_name: 'grok' } } } },
+          details: { created_at_ms: 1796152900000, full_text: 'Demo' },
+          card: {
+            legacy: {
+              binding_values: [
+                {
+                  key: 'unified_card',
+                  value: {
+                    string_value: JSON.stringify({
+                      media_entities: {
+                        '13_444': {
+                          id_str: '444',
+                          type: 'video',
+                          media_url_https: 'https://pbs.twimg.com/amplify_video_thumb/444/img/q.jpg',
+                          video_info: { variants: [{ bitrate: 2000000, content_type: 'video/mp4', url: quotedVid }] },
+                        },
+                      },
+                    }),
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    });
+    expect(parsedQuote?.video_url).toBe(quotedVid);
+    expect(parsedQuote?.media_urls).toContain(quotedVid);
+
+    // 3. Malformed JSON in unified_card must not throw
+    const parsedMalformed = parseTweetResult({
+      rest_id: '900004',
+      core: { user_results: { result: { rest_id: 'u4', core: { name: 'Safe', screen_name: 'safe' } } } },
+      details: { created_at_ms: 1796152937000, full_text: 'Broken card still parses text' },
+      card: {
+        legacy: {
+          binding_values: [{ key: 'unified_card', value: { string_value: '{not valid json' } }],
+        },
+      },
+    });
+    expect(parsedMalformed?.text).toBe('Broken card still parses text');
+    expect(parsedMalformed?.video_url).toBeUndefined();
+  });
+
+  it('20. mergeRawTweetPayload preserves complete card.legacy.binding_values when a slim card chunk arrives (v0.2.6)', () => {
+    const richCard = {
+      __typename: 'Card',
+      id: 'card-1',
+      legacy: {
+        name: 'unified_card',
+        binding_values: [{ key: 'unified_card', value: { string_value: '{"type":"video_website"}' } }],
+      },
+    };
+    const slimCard = { __typename: 'Card', id: 'card-1' };
+
+    const mergedRichThenSlim = mergeRawTweetPayload(
+      { rest_id: '2127845762830881151', card: richCard },
+      { rest_id: '2127845762830881151', card: slimCard }
+    );
+    expect(mergedRichThenSlim.card?.legacy?.binding_values).toHaveLength(1);
+
+    const mergedSlimThenRich = mergeRawTweetPayload(
+      { rest_id: '2127845762830881151', card: slimCard },
+      { rest_id: '2127845762830881151', card: richCard }
+    );
+    expect(mergedSlimThenRich.card?.legacy?.binding_values).toHaveLength(1);
+  });
 });

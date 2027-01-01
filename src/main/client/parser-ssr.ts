@@ -164,6 +164,43 @@ function mergeUrlEntities(existingList: any, incomingList: any): any {
   return result;
 }
 
+function hasCardBindingValues(card: any): boolean {
+  if (!card || typeof card !== 'object') return false;
+  const bv = card.legacy?.binding_values ?? card.binding_values;
+  if (Array.isArray(bv)) return bv.length > 0;
+  if (bv && typeof bv === 'object') return Object.keys(bv).length > 0;
+  return false;
+}
+
+function mergeCardPayload(existingCard: any, incomingCard: any): any {
+  if (!existingCard || typeof existingCard !== 'object') return incomingCard;
+  if (!incomingCard || typeof incomingCard !== 'object') return existingCard;
+  const existingRich = hasCardBindingValues(existingCard);
+  const incomingRich = hasCardBindingValues(incomingCard);
+  if (existingRich && !incomingRich) {
+    return {
+      ...incomingCard,
+      ...existingCard,
+      legacy: existingCard.legacy || incomingCard.legacy,
+    };
+  }
+  return {
+    ...existingCard,
+    ...incomingCard,
+    legacy:
+      existingCard.legacy || incomingCard.legacy
+        ? {
+            ...(existingCard.legacy || {}),
+            ...(incomingCard.legacy || {}),
+            binding_values:
+              (hasCardBindingValues(incomingCard) ? incomingCard.legacy?.binding_values : undefined) ??
+              existingCard.legacy?.binding_values ??
+              incomingCard.legacy?.binding_values,
+          }
+        : undefined,
+  };
+}
+
 /**
  * 合并同一推文的多段 SSR / GraphQL 局部载荷（例如 x-web TanStack Router SSR 会将
  * 元数据 counts/details 与完整文章 content_state 拆在两个 Result.Ok 块中下发）。
@@ -264,6 +301,7 @@ export function mergeRawTweetPayload(existing: any, incoming: any, fallbackRestI
     url_entities: mergeUrlEntities(a.url_entities, b.url_entities),
     note_tweet: b.note_tweet || a.note_tweet,
     quoted_status_result: b.quoted_status_result || a.quoted_status_result,
+    card: mergeCardPayload(a.card, b.card),
     article: mergedArticle,
   };
 }

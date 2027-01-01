@@ -47,6 +47,89 @@ function isPlayableVideoUrl(url?: string): boolean {
 }
 
 /**
+ * Extracts standard Twitter media objects (videos / photos / GIFs) embedded inside
+ * X Unified Cards (`card.legacy.binding_values` -> `unified_card` JSON -> `media_entities`).
+ * Preserves component ordering (including carousel `media_list`) and safely returns [] on malformed payloads.
+ */
+export function extractUnifiedCardMediaEntities(card: any): Array<{
+  url?: string;
+  indices?: number[];
+  media_url_https?: string;
+  type?: string;
+  video_info?: any;
+}> {
+  if (!card || typeof card !== 'object') return [];
+
+  const bindingValues = card.legacy?.binding_values ?? card.binding_values;
+  let rawUnifiedCard: string | undefined;
+
+  if (Array.isArray(bindingValues)) {
+    const entry = bindingValues.find((bv: any) => bv?.key === 'unified_card');
+    if (typeof entry?.value?.string_value === 'string') {
+      rawUnifiedCard = entry.value.string_value;
+    }
+  } else if (bindingValues && typeof bindingValues === 'object') {
+    if (typeof bindingValues.unified_card?.string_value === 'string') {
+      rawUnifiedCard = bindingValues.unified_card.string_value;
+    }
+  }
+
+  if (!rawUnifiedCard || !rawUnifiedCard.trim()) return [];
+
+  let parsed: any;
+  try {
+    parsed = JSON.parse(rawUnifiedCard);
+  } catch {
+    return [];
+  }
+
+  const mediaEntitiesMap = parsed?.media_entities;
+  if (!mediaEntitiesMap || typeof mediaEntitiesMap !== 'object' || Array.isArray(mediaEntitiesMap)) {
+    return [];
+  }
+
+  const ordered: any[] = [];
+  const seenKeys = new Set<string>();
+
+  const pushIfValid = (entity: any, fallbackKey?: string) => {
+    if (!entity || typeof entity !== 'object') return;
+    const dedupKey = String(entity.media_key || entity.id_str || entity.id || entity.media_url_https || fallbackKey || '');
+    if (dedupKey && seenKeys.has(dedupKey)) return;
+    if (dedupKey) seenKeys.add(dedupKey);
+    ordered.push(entity);
+  };
+
+  // 1. Respect card component order (single media & swipeable carousel media_list)
+  const components = Array.isArray(parsed.components) ? parsed.components : [];
+  const componentObjects = parsed.component_objects && typeof parsed.component_objects === 'object'
+    ? parsed.component_objects
+    : {};
+  for (const compId of components) {
+    const comp = componentObjects[compId];
+    const data = comp?.data;
+    if (!data || typeof data !== 'object') continue;
+    if (typeof data.id === 'string' && mediaEntitiesMap[data.id]) {
+      pushIfValid(mediaEntitiesMap[data.id], data.id);
+    }
+    if (Array.isArray(data.media_list)) {
+      for (const item of data.media_list) {
+        const mid = typeof item?.id === 'string' ? item.id : '';
+        if (mid && mediaEntitiesMap[mid]) {
+          pushIfValid(mediaEntitiesMap[mid], mid);
+        }
+      }
+    }
+  }
+
+  // 2. Append any remaining media_entities not explicitly referenced in components
+  for (const [key, entity] of Object.entries(mediaEntitiesMap)) {
+    pushIfValid(entity, key);
+  }
+
+  return ordered;
+}
+
+/**
  * 将推文文本中的 t.co 短链转换为 Markdown 超链接 [display_url](expanded_url)，
  * 并安全剔除正文末尾仅作为配图/视频附件展示的无意义媒体短链。
  */
@@ -173,6 +256,7 @@ export function parseTweetResult(
     ...(legacy.extended_entities?.media || []),
     ...(legacy.entities?.media || []),
     ...(Array.isArray(tweetResult.media_entities2) ? tweetResult.media_entities2 : []),
+    ...extractUnifiedCardMediaEntities(tweetResult.card),
   ];
 
   // Retweet info (supports legacy.retweeted_status_result, x-web retweeted_status_results, and RT @handle: prefix)
@@ -202,6 +286,7 @@ export function parseTweetResult(
     if (rtLegacy.extended_entities?.media) rtMediaEntities.push(...rtLegacy.extended_entities.media);
     else if (rtLegacy.entities?.media) rtMediaEntities.push(...rtLegacy.entities.media);
     if (Array.isArray(rtResult.media_entities2)) rtMediaEntities.push(...rtResult.media_entities2);
+    rtMediaEntities.push(...extractUnifiedCardMediaEntities(rtResult.card));
 
     // 智能提取被转推内容的专栏长文 (X Article) 或 Note Tweet
     if (rtResult.article?.article_results?.result) {
@@ -243,6 +328,7 @@ export function parseTweetResult(
     if (qLegacy.extended_entities?.media) qtMediaEntities.push(...qLegacy.extended_entities.media);
     else if (qLegacy.entities?.media) qtMediaEntities.push(...qLegacy.entities.media);
     if (Array.isArray(qResult.media_entities2)) qtMediaEntities.push(...qResult.media_entities2);
+    qtMediaEntities.push(...extractUnifiedCardMediaEntities(qResult.card));
 
     // 智能提取被引用内容的专栏长文 (X Article) 或 Note Tweet
     if (qResult.article?.article_results?.result) {
