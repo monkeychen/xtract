@@ -2,7 +2,7 @@
 
 > **文档性质**：Xtract 版本化产品需求索引与进度大盘
 > **更新时间**：2027-01-01
-> **当前版本**：v0.2.5（已交付）
+> **当前版本**：v0.2.6（已交付）
 
 ---
 
@@ -36,6 +36,7 @@
 | **v0.2.3** | 推文详情完整支持 CommonMark + GFM Markdown 渲染 | ✅ 已交付（已发布 tag） | `TweetMarkdown` 升级为 `react-markdown` + `remark-gfm` + 轻量 `remarkSoftBreaks`，完整支持 GFM 表格、围栏代码块（含语言角标与一键复制）、多级嵌套列表、任务清单、H1–H6 与 `___` 分割线；放行 `xtract-media://` 本地媒体协议；通过静态组件表与 Context 保证重渲染不中断内嵌视频；清理 `renderInlineMarkdown` 死代码并补齐测试防改写宿主配置硬防线 | [`release-v0.2.3.md`](../archive/v0.2.3/release-v0.2.3.md) |
 | **v0.2.4** | 工作台阅读体验精简与可调/可隐藏侧边栏 | ✅ 已交付（已发布 tag） | 切换左侧文章自动回顶（同篇收藏不误回顶）；去除详情区重复「归档包」横幅与底部 4 列互动大卡片；左侧文章列表支持 280–560px 拖拽调宽（双击复位 380px）及顶部按钮/`⌘\` 一键隐藏沉浸阅读（正文放宽至 860px）；Electron E2E 隔离 Finder 弹窗副作用与 `pnpm verify` 末尾自动清理临时产物 | [`release-v0.2.4.md`](../archive/v0.2.4/release-v0.2.4.md) |
 | **v0.2.5** | 单推 SSR 视频分片合并修复与残缺视频自愈 | ✅ 已交付（已发布 tag） | `mergeRawTweetPayload` 升级为实体级媒体/外链合并，彻底修复单推 `x-web` SSR 双分片精简载荷覆写 `video_info.variants` 导致短推/长推视频丢失的缺陷；`formatTweetTextWithMarkdownUrls` 兼容按 Unicode 码点 `indices` 剥离末尾媒体 `t.co` 短链；`isTweetContentIncomplete` 新增残缺视频检测实现历史受损缓存按需自愈 | [`release-v0.2.5.md`](../archive/v0.2.5/release-v0.2.5.md) |
+| **v0.2.6** | Unified Card 媒体解析与 CLI 智能视频进度条 | ✅ 已交付（已发布 tag） | 新增 `extractUnifiedCardMediaEntities` 解析 `card.legacy.binding_values` 中的 `unified_card` 视频/图片（覆盖主推/转推/引用）并在 SSR 合并时保护 `card`；新增 `createCliVideoProgressReporter` 按 `stderr.isTTY` 自动分流（交互终端单行动态刷新 + 非 TTY 五档里程碑严格去重）；隔离 Electron E2E `--user-data-dir` | [`release-v0.2.6.md`](../archive/v0.2.6/release-v0.2.6.md) |
 
 ---
 
@@ -52,17 +53,18 @@
 | [`release-v0.2.3.md`](../archive/v0.2.3/release-v0.2.3.md) | 发版说明（归档） | v0.2.3 推文详情完整 CommonMark + GFM Markdown 渲染升级交付记录（含 PRD / M1 Spec / Prototype 整组归档） |
 | [`release-v0.2.4.md`](../archive/v0.2.4/release-v0.2.4.md) | 发版说明（归档） | v0.2.4 工作台切文回顶、详情精简与可调/可隐藏侧边栏交付记录（含 PRD / M1 Spec / Prototype 整组归档） |
 | [`release-v0.2.5.md`](../archive/v0.2.5/release-v0.2.5.md) | 发版说明（归档） | v0.2.5 单推 SSR 视频分片合并修复、媒体短链剥离与残缺视频自愈交付记录（含 PRD / M1 Spec 整组归档） |
+| [`release-v0.2.6.md`](../archive/v0.2.6/release-v0.2.6.md) | 发版说明（归档） | v0.2.6 Unified Card 媒体解析与 CLI 视频进度条升级交付记录（含 PRD / M1 Spec 整组归档） |
 | [`roadmap-v0.2.0-legacy.md`](../archive/drafts/roadmap-v0.2.0-legacy.md) | 历史路线图（归档） | 原先留存的远期需求草稿，供后续版本规划参考 |
 
 系统设计与工程文档不在此目录，见 [`README.md`](file:///Users/chenzhian/workspace/ai/xtract/README.md) 的文档索引。
 
 ---
 
-## 4. 当前质量基线（v0.2.5）
+## 4. 当前质量基线（v0.2.6）
 
 | 指标 | 数值 |
 | :--- | :--- |
-| 自动化测试 | 474 项单元 / 集成 / E2E（37 个测试文件），0 Failed |
+| 自动化测试 | 481 项单元 / 集成 / E2E（38 个测试文件），0 Failed |
 | 端到端流程 | 5 条真实 Electron 全栈 E2E + 27 条 Renderer UI 契约 E2E + 10 条 v0.2.0 CLI E2E |
 | 静态类型 | 0 Error |
 | 代码规范 | ESLint 0 Error |

@@ -10,7 +10,7 @@ status: approved
 
 > **版本标识**：v0.2.6（Unified Card 媒体解析补齐）  
 > **状态**：✅ 已评审通过（Approved）  
-> **前置版本**：[release-v0.2.5.md](../archive/v0.2.5/release-v0.2.5.md)  
+> **前置版本**：[release-v0.2.5.md](../v0.2.5/release-v0.2.5.md)  
 > **版本性质**：补齐 X 官方与品牌账号高频使用的 Unified Card（`video_website` / `image_website` / 轮播卡片等）媒体解析能力，解决此类产品演示推文丢失视频与配图、无法播放与下载的问题。
 
 ---
