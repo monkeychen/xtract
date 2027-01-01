@@ -1,6 +1,6 @@
 # 🗞️ Xtract - X (Twitter) Intelligence Radar & AI Digest
 
-[![Version](https://img.shields.io/badge/version-0.2.4-informational.svg)](docs/prd/README.md)
+[![Version](https://img.shields.io/badge/version-0.2.5-informational.svg)](docs/prd/README.md)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-brightgreen.svg)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue.svg)](https://www.typescriptlang.org/)
@@ -180,7 +180,7 @@ CLI 输出的提示里会直接打印当前可用的完整命令，复制即可�
 | [docs/detailed_design.md](docs/detailed_design.md) | 详细设计：接口契约、防抖状态机、免 Token 会话捕获、模型端点字典 |
 | [docs/vibe-coding-log.md](docs/vibe-coding-log.md) | 开发演进复盘与真实踩坑记录 |
 | [docs/design-system.md](docs/design-system.md) | 暖色编辑杂志风 UI 设计系统（可移植到其他项目） |
-| [docs/prd/](docs/prd/) | 版本化产品需求与归档索引（最新 v0.2.4） |
+| [docs/prd/](docs/prd/) | 版本化产品需求与归档索引（最新 v0.2.5） |
 
 参与开发前，请先阅读 [CLAUDE.md](CLAUDE.md)（工程宪法与 AI 协同基线）。
 
@@ -196,7 +196,7 @@ pnpm verify          # 一键门禁：lint + test + tsc + build + 真实 Electro
 
 ```bash
 pnpm lint            # 代码风格门禁
-pnpm test            # 单元 + 集成 + CLI E2E + UI 契约 E2E（36 个文件 / 464 项）
+pnpm test            # 单元 + 集成 + CLI E2E + UI 契约 E2E（36 个文件 / 469 项）
 npx tsc --noEmit     # 静态类型门禁
 pnpm build           # 生产构建门禁（vite + Electron 主进程/预加载编译）
 pnpm test:electron   # 真实 Electron 全栈 GUI E2E（零 xtractAPI mock，5 条真实 SQLite/磁盘闭环）
@@ -209,7 +209,7 @@ pnpm package:dir && pnpm smoke && pnpm package:clean  # 打包门禁：验证 GU
 pnpm package:all     # 产出 release/Xtract-<版本>-arm64.dmg 与 release/Xtract-Setup-<版本>.exe
 ```
 
-全部门禁全绿方可交付。当前覆盖 **469 项自动化用例**（37 个测试文件），含 **5 条真实 Electron 进程全栈 E2E**、**27 条 Renderer UI 契约 E2E** 与 **10 条 v0.2.0 CLI E2E 流程**。
+全部门禁全绿方可交付。当前覆盖 **474 项自动化用例**（37 个测试文件），含 **5 条真实 Electron 进程全栈 E2E**、**27 条 Renderer UI 契约 E2E** 与 **10 条 v0.2.0 CLI E2E 流程**。
 
 ---
 

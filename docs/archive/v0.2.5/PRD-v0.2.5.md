@@ -10,7 +10,7 @@ status: approved
 
 > **版本标识**：v0.2.5（单推 SSR 视频解析热修复与残缺视频自愈）  
 > **状态**：✅ 已评审通过（Approved）  
-> **前置版本**：[release-v0.2.4.md](../archive/v0.2.4/release-v0.2.4.md)  
+> **前置版本**：[release-v0.2.4.md](../v0.2.4/release-v0.2.4.md)  
 > **版本性质**：修复通过单推链接 / CLI `view` / `download` 走 `x-web` 纯 HTTP SSR 抓取带视频推文（短推及 Note Tweet 长推）时视频丢失的线上缺陷，并支持对已入库的残缺视频记录自动自愈补齐。
 
 ---
